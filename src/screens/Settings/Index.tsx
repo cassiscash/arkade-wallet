@@ -22,6 +22,7 @@ import Delegates from './Delegates'
 import SettingsPageTransition from '../../components/SettingsPageTransition'
 import Haptics from './Haptics'
 import Contracts from './Contracts'
+import Orders from './Orders'
 import Solvers from './Solvers'
 import LanguageSettings from './Language'
 
@@ -55,6 +56,8 @@ function settingsContent(option: SettingsOptions): JSX.Element {
       return <LanguageSettings />
     case SettingsOptions.Notes:
       return <NotesForm />
+    case SettingsOptions.Orders:
+      return <Orders />
     case SettingsOptions.Notifications:
       return <Notifications />
     case SettingsOptions.Password:

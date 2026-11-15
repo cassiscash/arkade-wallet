@@ -39,6 +39,7 @@ import { AssetsContext } from './assets'
 import { NotificationsContext } from './notifications'
 import { FlowContext } from './flow'
 import { arkNoteInUrl } from '../lib/arknote'
+import { copUriInUrl } from '../lib/cassis/cop/uri'
 import { deepLinkInUrl } from '../lib/deepLink'
 import { assetNameChanged, referencedAssetIds } from '../lib/assets'
 import { consoleError } from '../lib/logs'
@@ -206,7 +207,7 @@ export const WalletProvider = ({ children }: { children: ReactNode }) => {
   const { config, updateConfig } = useContext(ConfigContext)
   const lang = config?.language ?? detectLanguage()
   const { navigate } = useContext(NavigationContext)
-  const { setNoteInfo, noteInfo, setDeepLinkInfo, deepLinkInfo } = useContext(FlowContext)
+  const { setNoteInfo, noteInfo, setOrderInfo, orderInfo, setDeepLinkInfo, deepLinkInfo } = useContext(FlowContext)
   const { notifyTxSettled } = useContext(NotificationsContext)
 
   // One atomic snapshot: the metadata graft must land in the same render as
@@ -515,6 +516,8 @@ export const WalletProvider = ({ children }: { children: ReactNode }) => {
     if (dlInfo) {
       setDeepLinkInfo(dlInfo)
     }
+    const order = copUriInUrl()
+    if (order) setOrderInfo({ uri: order })
     const note = arkNoteInUrl()
     if (note) {
       try {
@@ -535,13 +538,17 @@ export const WalletProvider = ({ children }: { children: ReactNode }) => {
       navigate(Pages.NotesRedeem)
       return
     }
+    if (orderInfo?.uri) {
+      navigate(Pages.Order)
+      return
+    }
     // if app url is present, navigate to it
     if (!deepLinkInfo?.appId) return
     switch (deepLinkInfo?.appId) {
       default:
         navigate(Pages.Wallet)
     }
-  }, [initialized, dataReady, noteInfo.satoshis, deepLinkInfo])
+  }, [initialized, dataReady, noteInfo.satoshis, deepLinkInfo, orderInfo?.uri])
 
   const reloadWallet = async (swWallet = svcWallet) => {
     if (!swWallet) return

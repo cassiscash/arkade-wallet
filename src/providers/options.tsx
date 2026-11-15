@@ -92,6 +92,11 @@ export const options: Option[] = [
     section: SettingsSections.General,
   },
   {
+    icon: <HashIcon />,
+    option: SettingsOptions.Orders,
+    section: SettingsSections.General,
+  },
+  {
     icon: <InfoIcon />,
     option: SettingsOptions.About,
     section: SettingsSections.General,

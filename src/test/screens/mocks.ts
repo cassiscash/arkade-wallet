@@ -166,6 +166,8 @@ export const mockFlowContextValue = {
   setAssetInfo: () => {},
   deepLinkInfo: undefined,
   setDeepLinkInfo: () => {},
+  orderInfo: undefined,
+  setOrderInfo: () => {},
 }
 
 export const mockLimitsContextValue = {

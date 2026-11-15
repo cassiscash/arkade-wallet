@@ -7,6 +7,7 @@ import LoadingLogo from '../components/LoadingLogo'
 import NotesRedeem from '../screens/Wallet/Notes/Redeem'
 import NotesForm from '../screens/Wallet/Notes/Form'
 import NotesSuccess from '../screens/Wallet/Notes/Success'
+import Order from '../screens/Wallet/Order/Index'
 import ReceiveQRCode from '../screens/Wallet/Receive/QrCode'
 import ReceiveSuccess from '../screens/Wallet/Receive/Success'
 import SendForm from '../screens/Wallet/Send/Form'
@@ -60,6 +61,7 @@ export enum Pages {
   NotesRedeem,
   NotesForm,
   NotesSuccess,
+  Order,
   ReceiveQRCode,
   ReceiveSuccess,
   SendForm,
@@ -138,6 +140,8 @@ export const pageComponent = (page: Pages): JSX.Element => {
       return <LoadingLogo />
     case Pages.NotesRedeem:
       return <NotesRedeem />
+    case Pages.Order:
+      return <Order />
     case Pages.NotesForm:
       return <NotesForm />
     case Pages.NotesSuccess:

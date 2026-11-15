@@ -63,6 +63,7 @@ const SETTINGS_OPTION_KEY: Record<SettingsOptions, string> = {
   [SettingsOptions.Language]: 'settings.language',
   [SettingsOptions.Notifications]: 'settings.notifications',
   [SettingsOptions.Notes]: 'settings.notes',
+  [SettingsOptions.Orders]: 'settings.orders',
   [SettingsOptions.Password]: 'settings.changePassword',
   [SettingsOptions.Reset]: 'settings.resetWallet',
   [SettingsOptions.Server]: 'settings.server',

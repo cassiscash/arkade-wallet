@@ -17,6 +17,13 @@ export interface NoteInfo {
   satoshis: number
 }
 
+/** A Cassis Order Protocol flow to open: a scanned `cop:` URI, plus the
+ * order id when reopening one. */
+export interface OrderInfo {
+  uri: string
+  flowId?: string
+}
+
 export interface DeepLinkInfo {
   appId: string
   query?: string
@@ -77,6 +84,7 @@ export type TxInfo = Tx | undefined
 interface FlowContextProps {
   initInfo: InitInfo
   noteInfo: NoteInfo
+  orderInfo: OrderInfo | undefined
   deepLinkInfo: DeepLinkInfo | undefined
   recvInfo: RecvInfo
   sendInfo: SendInfo
@@ -84,6 +92,7 @@ interface FlowContextProps {
   txInfo: TxInfo
   setInitInfo: (arg0: InitInfo) => void
   setNoteInfo: (arg0: NoteInfo) => void
+  setOrderInfo: (arg0: OrderInfo | undefined) => void
   setDeepLinkInfo: (arg0: DeepLinkInfo) => void
   setRecvInfo: (arg0: SetStateAction<RecvInfo>) => void
   setSendInfo: (arg0: SetStateAction<SendInfo>) => void
@@ -124,6 +133,7 @@ export const emptySendInfo: SendInfo = {
 export const FlowContext = createContext<FlowContextProps>({
   initInfo: emptyInitInfo,
   noteInfo: emptyNoteInfo,
+  orderInfo: undefined,
   deepLinkInfo: undefined,
   recvInfo: emptyRecvInfo,
   sendInfo: emptySendInfo,
@@ -131,6 +141,7 @@ export const FlowContext = createContext<FlowContextProps>({
   txInfo: undefined,
   setInitInfo: () => {},
   setNoteInfo: () => {},
+  setOrderInfo: () => {},
   setDeepLinkInfo: () => {},
   setRecvInfo: () => {},
   setSendInfo: () => {},
@@ -143,6 +154,7 @@ export const FlowContext = createContext<FlowContextProps>({
 export const FlowProvider = ({ children }: { children: ReactNode }) => {
   const [initInfo, setInitInfo] = useState(emptyInitInfo)
   const [noteInfo, setNoteInfo] = useState(emptyNoteInfo)
+  const [orderInfo, setOrderInfo] = useState<OrderInfo | undefined>()
   const [deepLinkInfo, setDeepLinkInfo] = useState<DeepLinkInfo | undefined>()
   const [recvInfo, setRecvInfo] = useState(emptyRecvInfo)
   const [sendInfo, setSendInfo] = useState(emptySendInfo)
@@ -155,6 +167,7 @@ export const FlowProvider = ({ children }: { children: ReactNode }) => {
       value={{
         initInfo,
         noteInfo,
+        orderInfo,
         deepLinkInfo,
         recvInfo,
         sendInfo,
@@ -162,6 +175,7 @@ export const FlowProvider = ({ children }: { children: ReactNode }) => {
         txInfo,
         setInitInfo,
         setNoteInfo,
+        setOrderInfo,
         setDeepLinkInfo,
         setRecvInfo,
         setSendInfo,

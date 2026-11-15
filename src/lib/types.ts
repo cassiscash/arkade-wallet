@@ -80,6 +80,7 @@ export enum SettingsOptions {
   Language = 'language',
   Notifications = 'notifications',
   Notes = 'notes',
+  Orders = 'orders',
   Password = 'change password',
   Reset = 'reset wallet',
   Server = 'server',

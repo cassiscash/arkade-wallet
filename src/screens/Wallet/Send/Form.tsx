@@ -9,6 +9,7 @@ import Padded from '../../../components/Padded'
 import { isBTCAddress, decodeArkAddress, isLightningInvoice, isURLWithLightningQueryString } from '../../../lib/address'
 import { AspContext } from '../../../providers/asp'
 import { isArkNote } from '../../../lib/arknote'
+import { isCopUri } from '../../../lib/cassis/cop/uri'
 import InputAmount, { type InputAmountMode } from '../../../components/InputAmount'
 import InputAddress from '../../../components/InputAddress'
 import Header from '../../../components/Header'
@@ -130,7 +131,7 @@ export default function SendForm() {
   const { config, effectiveTheme, useFiat } = useContext(ConfigContext)
   const { calcOnchainOutputFee } = useContext(FeesContext)
   const { toFiat, fromFiat, fiatDecimals } = useContext(FiatContext)
-  const { sendInfo, setNoteInfo, setSendInfo } = useContext(FlowContext)
+  const { sendInfo, setNoteInfo, setOrderInfo, setSendInfo } = useContext(FlowContext)
   const { amountIsAboveMaxLimit, amountIsBelowMinLimit, utxoTxsAllowed, vtxoTxsAllowed } = useContext(LimitsContext)
   const { navigate } = useContext(NavigationContext)
   const { t } = useTranslation()
@@ -414,6 +415,10 @@ export default function SendForm() {
           return setRecipientError(t('send.assetsOnlyToArkade'))
         }
         return setSendInfo({ ...sendInfo, address: recipient })
+      }
+      if (isCopUri(recipient)) {
+        setOrderInfo({ uri: recipient.trim() })
+        return navigate(Pages.Order)
       }
       if (isArkNote(lowerCaseData)) {
         try {
