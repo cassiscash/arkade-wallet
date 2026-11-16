@@ -2,7 +2,10 @@
 # Rebuild vendor/cassis-wasm from the cassis repository: the iroh transport
 # and wire types the Cassis payer, payee and Order Protocol client use.
 #
-#   CASSIS_DIR=../cassis scripts/build-cassis-wasm.sh
+# The vendored build is pinned to the cassis v0.3.0 release:
+#
+#   git -C ../cassis worktree add /tmp/cassis-v0.3.0 v0.3.0
+#   CASSIS_DIR=/tmp/cassis-v0.3.0 scripts/build-cassis-wasm.sh
 #
 # Needs the wasm32-unknown-unknown rust target, clang with a wasm32 backend
 # (secp256k1-sys compiles C) and a wasm-bindgen CLI matching the crate's
@@ -33,7 +36,11 @@ if command -v wasm-opt >/dev/null; then
     -o "$out/cassis_wasm_bg.wasm" "$out/cassis_wasm_bg.wasm"
 fi
 git -C "$cassis" rev-parse HEAD > "$out/COMMIT"
+tag="$(git -C "$cassis" describe --tags --exact-match HEAD 2>/dev/null || true)"
+if [ -n "$tag" ]; then
+  echo "$tag" >> "$out/COMMIT"
+fi
 if ! git -C "$cassis" diff --quiet HEAD -- cassis-core cassis-wasm; then
   echo "dirty" >> "$out/COMMIT"
 fi
-echo "built $out from $(head -1 "$out/COMMIT")"
+echo "built $out from $(head -1 "$out/COMMIT")${tag:+ ($tag)}"

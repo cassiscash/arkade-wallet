@@ -29,31 +29,32 @@ describe('cassis arkade VHTLCs', () => {
   })
 
   it('builds the descriptor cassis-arkade builds for an outgoing HTLC', () => {
-    const descriptor = outgoingDescriptor({ unilateralExitDelay: 512n }, SENDER, 1_800_000_000)
+    const descriptor = outgoingDescriptor({ unilateralExitDelay: 512n }, SENDER, 1_800_000_000, RECEIVER)
     expect(descriptor).toEqual({
       sender: SENDER,
       refund_locktime: 1_800_000_000,
       unilateral_claim_delay: 0x400055,
       unilateral_refund_delay: 0x400055,
       unilateral_refund_without_receiver_delay: 0x4000aa,
+      target: RECEIVER,
     })
   })
 
   it('builds the golden VHTLC from that descriptor', () => {
-    const descriptor = outgoingDescriptor({ unilateralExitDelay: 512n }, SENDER, 1_800_000_000)
+    const descriptor = outgoingDescriptor({ unilateralExitDelay: 512n }, SENDER, 1_800_000_000, RECEIVER)
     const script = vhtlcScript({ serverPubkey: SERVER }, PAYMENT_HASH, RECEIVER, descriptor)
     expect(hex.encode(script.pkScript)).toBe(GOLDEN_SCRIPT_PUBKEY)
   })
 
   it('floors every delay at the operator exit delay', () => {
-    const descriptor = outgoingDescriptor({ unilateralExitDelay: 86_400n }, SENDER, 1_800_000_000)
+    const descriptor = outgoingDescriptor({ unilateralExitDelay: 86_400n }, SENDER, 1_800_000_000, RECEIVER)
     expect(descriptor.unilateral_claim_delay).toBe(0x400000 | Math.ceil(86_400 / 512))
     const script = vhtlcScript({ serverPubkey: SERVER }, PAYMENT_HASH, RECEIVER, descriptor)
     expect(() => checkTimelocks({ unilateralExitDelay: 86_400n }, script)).not.toThrow()
   })
 
   it('rejects timelocks the operator or the receiver would not accept', () => {
-    const descriptor = outgoingDescriptor({ unilateralExitDelay: 512n }, SENDER, 1_800_000_000)
+    const descriptor = outgoingDescriptor({ unilateralExitDelay: 512n }, SENDER, 1_800_000_000, RECEIVER)
     const script = vhtlcScript({ serverPubkey: SERVER }, PAYMENT_HASH, RECEIVER, descriptor)
     expect(() => checkTimelocks({ unilateralExitDelay: 100_000n }, script)).toThrow(/minimum exit delay/)
 
@@ -65,11 +66,11 @@ describe('cassis arkade VHTLCs', () => {
     expect(() =>
       vhtlcScript({ serverPubkey: SERVER }, PAYMENT_HASH, RECEIVER, { ...descriptor, unilateral_claim_delay: 144 }),
     ).toThrow(HtlcError)
-    expect(() => outgoingDescriptor({ unilateralExitDelay: 512n }, SENDER, 840_000)).toThrow(/unix timestamp/)
+    expect(() => outgoingDescriptor({ unilateralExitDelay: 512n }, SENDER, 840_000, RECEIVER)).toThrow(/unix timestamp/)
   })
 
   it('reads descriptors and targets off the wire', () => {
-    const descriptor = outgoingDescriptor({ unilateralExitDelay: 512n }, SENDER, 1_800_000_000)
+    const descriptor = outgoingDescriptor({ unilateralExitDelay: 512n }, SENDER, 1_800_000_000, RECEIVER)
     expect(arkadeDescriptor({ Arkade: descriptor })).toEqual(descriptor)
     expect(() => arkadeDescriptor({ Cashu: { proofs_b64: [] } })).toThrow(/not an arkade HTLC/)
     expect(xOnlyTarget({ XOnlyPubKey: RECEIVER })).toBe(RECEIVER)

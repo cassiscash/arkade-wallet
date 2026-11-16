@@ -1,14 +1,22 @@
 #!/usr/bin/env bash
 # End-to-end test of the wallet's Cassis payer, payee and Order Protocol
-# client against a real cassis node, on a regtest Arkade operator:
+# client against a real cassis node, over iroh relays.
 #
-#   CASSIS_DIR=../cassis scripts/cassis-e2e/run.sh
+#   CASSIS_DIR=../cassis \
+#   CASSIS_E2E_OPERATOR=http://127.0.0.1:7070 \
+#   CASSIS_E2E_ESPLORA=https://mutinynet.com/api \
+#   CASSIS_E2E_NOTE=arknote... \
+#   scripts/cassis-e2e/run.sh
 #
-# Starts `cassis-wallet-env` (bitcoind, Esplora and arkd, see the cassis
-# playground; needs bitcoind and the arkd-light build), funds a merchant
-# node from it, serves `cassis-cli order-demo`, then runs order.e2e.ts.
-# Order flows and COMMITs travel through the public iroh relays, so this
-# needs internet access.
+# Needs a funded Arkade operator and an arknote from it. The cassis live
+# environment provides both:
+#
+#   ../cassis/scripts/live/arkd.sh start
+#   ../cassis/scripts/live/arkd.sh note 100000
+#
+# Set CASSIS_E2E_COP to an already running merchant's `cop:` URI to skip
+# starting `cassis-wallet order-demo`. Order flows and COMMITs travel
+# through the public iroh relays, so this needs internet access.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -33,28 +41,36 @@ wait_for_line() { # file pattern what
   tail -20 "$1" >&2
   return 1
 }
-json() { node -e "process.stdout.write(String(JSON.parse(process.argv[1])$2))" "$1"; }
 
-(cd "$cassis" && cargo build -p cassis-cli -p cassis-playground --bin cassis-cli --bin cassis-wallet-env)
-cli="$cassis/target/debug/cassis-cli"
+(cd "$cassis" && cargo build -p cassis-wallet --bin cassis-wallet)
+cli="$cassis/target/debug/cassis-wallet"
 
-"$cassis/target/debug/cassis-wallet-env" --note-sats 100000 --note-sats 100000 >"$work/env.log" 2>&1 &
-pids+=($!)
-env_json="$(wait_for_line "$work/env.log" '^\{' 'the regtest operator')"
-network="$(json "$env_json" .network)"
-export CASSIS_E2E_OPERATOR="$(json "$env_json" .operator)"
-export CASSIS_E2E_ESPLORA="$(json "$env_json" .esplora)"
-export CASSIS_E2E_NOTE="$(json "$env_json" '.notes[0]')"
-echo "operator $CASSIS_E2E_OPERATOR ($network)"
+: "${CASSIS_E2E_OPERATOR:?set CASSIS_E2E_OPERATOR (the Arkade operator URL)}"
+: "${CASSIS_E2E_ESPLORA:?set CASSIS_E2E_ESPLORA (the chain API URL)}"
 
-export CASSIS_HOME="$work/merchant" CASSIS_ESPLORA_URL="$CASSIS_E2E_ESPLORA"
-"$cli" enable "$network"
-"$cli" arkade --network "$network" redeem-note "$(json "$env_json" '.notes[1]')"
-"$cli" order-demo --name 'Cassis E2E Coffee' >"$work/merchant.log" 2>&1 &
-pids+=($!)
-export CASSIS_E2E_COP="$(wait_for_line "$work/merchant.log" '^cop:' 'the merchant')"
+if [ -z "${CASSIS_E2E_COP:-}" ]; then
+  : "${CASSIS_E2E_NOTE:?set CASSIS_E2E_NOTE (an arknote funding the merchant) or CASSIS_E2E_COP}"
+  network="${CASSIS_E2E_NETWORK:-$(node -e '
+    const url = new URL(process.argv[1])
+    process.stdout.write(
+      url.protocol === "https:" && url.hostname === "arkade.computer"
+        ? "arkade"
+        : url.protocol === "https:" && url.hostname === "mutinynet.arkade.sh"
+          ? "arkade::mutinynet"
+          : `arkade::${url.host}`,
+    )
+  ' "$CASSIS_E2E_OPERATOR")}"
+
+  export CASSIS_HOME="$work/merchant" CASSIS_ESPLORA_URL="$CASSIS_E2E_ESPLORA"
+  "$cli" enable --esplora-url "$CASSIS_E2E_ESPLORA" "$network"
+  "$cli" arkade --network "$network" redeem-note "$CASSIS_E2E_NOTE"
+  "$cli" order-demo --name 'Cassis E2E Coffee' >"$work/merchant.log" 2>&1 &
+  pids+=($!)
+  export CASSIS_E2E_COP="$(wait_for_line "$work/merchant.log" '^cop:' 'the merchant')"
+fi
+
+export CASSIS_E2E_OPERATOR CASSIS_E2E_ESPLORA CASSIS_E2E_COP
 echo "merchant $CASSIS_E2E_COP"
-
 cd "$root"
 # The SDK follows batches over server-sent events.
 NODE_OPTIONS="${NODE_OPTIONS:-} --experimental-eventsource" npx vitest run --config scripts/cassis-e2e/vitest.config.ts

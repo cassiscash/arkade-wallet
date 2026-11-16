@@ -124,7 +124,7 @@ export const CassisProvider = ({ children }: { children: ReactNode }) => {
   }, [])
 
   const payeeDeps = useCallback(
-    async (endpoint: Pick<CassisEndpoint, 'id' | 'homeRelay'>): Promise<PayeeDeps> => {
+    async (endpoint: Pick<CassisEndpoint, 'id' | 'homeRelay' | 'signInvoice'>): Promise<PayeeDeps> => {
       const { cassis, operator, signer, pubkey, indexer, ark, ownAddress } = await base()
       return {
         cassis,

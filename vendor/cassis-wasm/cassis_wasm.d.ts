@@ -22,6 +22,7 @@ export type HtlcDescriptor =
         unilateral_claim_delay: number;
         unilateral_refund_delay: number;
         unilateral_refund_without_receiver_delay: number;
+        target: string;
     };
 }
 | { [kind: string]: unknown };
@@ -33,23 +34,50 @@ export interface InvoiceNetwork {
 export interface Invoice {
     payment_hash: string;
     amount_msat: number;
-    payee: string;
     expires_at: number;
     networks: InvoiceNetwork[];
     description: string | null;
-    autocommit: boolean;
+    /** Base64, at most 128 KiB; handed back with PREPARE and COMMIT. */
+    metadata?: string;
+    /** The payee's endpoint, or its gateway's when `gateway` is set:
+     * PREPARE and COMMIT go to the gateway then. */
     iroh_peer_id?: string;
     iroh_relay?: string;
+    /** Ed25519 key (iroh id) of the final payee. */
+    payee?: string;
+    /** Ed25519 by `payee`, hex; see `signInvoice`. */
+    payee_signature?: string;
+    /** Ed25519 key (iroh id) of the gateway paid in the payee's place. */
+    gateway?: string;
+    /** Ed25519 by `gateway`, hex, over everything but the signatures. */
+    gateway_signature?: string;
+    /** On invoices a gateway issued alone, under `payee_authorization`. */
+    preimage_server?: string;
+    preimage_server_issuance?: unknown;
+    payee_authorization?: unknown;
 }
 export interface Commit {
     payment_hash: string;
     network: NetworkId;
     expiry: number;
     descriptor: HtlcDescriptor;
+    metadata?: string;
 }
-/** Only COMMIT is used without routers; the other requests are routing. */
-export type Request = { Commit: Commit } | { [kind: string]: unknown };
+/** Announces the payee's HTLC before anything is funded. */
+export interface PreparePayee {
+    payment_hash: string;
+    network: NetworkId;
+    expiry: number;
+    metadata?: string;
+}
+/** Only PreparePayee and COMMIT are used without routers; the other
+ * requests are routing. */
+export type Request =
+| { PreparePayee: PreparePayee }
+| { Commit: Commit }
+| { [kind: string]: unknown };
 export type Response =
+| { PayeePrepared: { Ok: null } | { Err: string } }
 | { Committed: string }
 | "Pending"
 | { Error: string }
@@ -103,6 +131,13 @@ export class CassisEndpoint {
      * sends `Response::Error`.
      */
     serveHop(handler: HopHandler): void;
+    /**
+     * Sign an invoice (JSON) as its payee, this endpoint: its
+     * `iroh_peer_id` must be this endpoint, or the invoice must come
+     * from a gateway that issued it for this endpoint as `payee`. Sets
+     * `payee`; returns it signed.
+     */
+    signInvoice(json: string): string;
     /**
      * This endpoint's id (its public key, hex).
      */
@@ -181,8 +216,10 @@ export function orderAlpn(): string;
 
 /**
  * Parse and check an invoice: well-formed JSON in the `cassis-core`
- * shape, valid network ids, a positive amount, not expired. Returns it
- * re-serialized, so callers read exactly what the Rust side would.
+ * shape, signed as its kind requires (see `Invoice::verify`), valid
+ * network ids, a
+ * positive amount, not expired. Returns it re-serialized, so callers
+ * read exactly what the Rust side would.
  */
 export function parseInvoice(json: string): string;
 
@@ -212,6 +249,7 @@ export interface InitOutput {
     readonly cassisendpoint_id: (a: number, b: number) => void;
     readonly cassisendpoint_openOrder: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => number;
     readonly cassisendpoint_serveHop: (a: number, b: number) => void;
+    readonly cassisendpoint_signInvoice: (a: number, b: number, c: number, d: number) => void;
     readonly defaultIncomingDelta: (a: number, b: number, c: number) => void;
     readonly hopAlpn: (a: number) => void;
     readonly intounderlyingbytesource_autoAllocateChunkSize: (a: number) => number;
@@ -236,20 +274,20 @@ export interface InitOutput {
     readonly rustsecp256k1_v0_11_context_destroy: (a: number) => void;
     readonly rustsecp256k1_v0_11_default_error_callback_fn: (a: number, b: number) => void;
     readonly rustsecp256k1_v0_11_default_illegal_callback_fn: (a: number, b: number) => void;
-    readonly rustsecp256k1_v0_12_context_create: (a: number) => number;
-    readonly rustsecp256k1_v0_12_context_destroy: (a: number) => void;
-    readonly rustsecp256k1_v0_12_default_error_callback_fn: (a: number, b: number) => void;
-    readonly rustsecp256k1_v0_12_default_illegal_callback_fn: (a: number, b: number) => void;
+    readonly rustsecp256k1_v0_14_context_create: (a: number) => number;
+    readonly rustsecp256k1_v0_14_context_destroy: (a: number) => void;
+    readonly rustsecp256k1_v0_14_default_error_callback_fn: (a: number, b: number) => void;
+    readonly rustsecp256k1_v0_14_default_illegal_callback_fn: (a: number, b: number) => void;
     readonly task_worker_entry_point: (a: number, b: number) => void;
-    readonly __wasm_bindgen_func_elem_10949: (a: number, b: number, c: number, d: number) => void;
-    readonly __wasm_bindgen_func_elem_10951: (a: number, b: number, c: number, d: number) => void;
-    readonly __wasm_bindgen_func_elem_1864: (a: number, b: number, c: number) => void;
-    readonly __wasm_bindgen_func_elem_3700: (a: number, b: number, c: number) => void;
-    readonly __wasm_bindgen_func_elem_4853: (a: number, b: number, c: number) => void;
-    readonly __wasm_bindgen_func_elem_3562: (a: number, b: number) => void;
-    readonly __wasm_bindgen_func_elem_4313: (a: number, b: number) => void;
-    readonly __wasm_bindgen_func_elem_4343: (a: number, b: number) => void;
-    readonly __wasm_bindgen_func_elem_8875: (a: number, b: number) => void;
+    readonly __wasm_bindgen_func_elem_11316: (a: number, b: number, c: number, d: number) => void;
+    readonly __wasm_bindgen_func_elem_11318: (a: number, b: number, c: number, d: number) => void;
+    readonly __wasm_bindgen_func_elem_2132: (a: number, b: number, c: number) => void;
+    readonly __wasm_bindgen_func_elem_3922: (a: number, b: number, c: number) => void;
+    readonly __wasm_bindgen_func_elem_5058: (a: number, b: number, c: number) => void;
+    readonly __wasm_bindgen_func_elem_3784: (a: number, b: number) => void;
+    readonly __wasm_bindgen_func_elem_4520: (a: number, b: number) => void;
+    readonly __wasm_bindgen_func_elem_4557: (a: number, b: number) => void;
+    readonly __wasm_bindgen_func_elem_9012: (a: number, b: number) => void;
     readonly __wbindgen_export: (a: number, b: number) => number;
     readonly __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_export3: (a: number) => void;

@@ -2,11 +2,11 @@
  * Paying a Cassis invoice from this wallet's Arkade balance, without routers:
  * the invoice must accept the wallet's own operator.
  *
- * Mirrors `Node::pay` in cassis-core for a route of zero hops: lock a VHTLC to
- * the payee's target, then COMMIT to the payee until it claims and answers
- * with the preimage. The payment is journaled before it is funded; if the
- * payee never claims, the settlement loop (`settle.ts`) refunds it once it
- * expires.
+ * Mirrors `Node::pay` in cassis-core for a route of zero hops: announce the
+ * VHTLC with PREPARE_PAYEE, lock it to the payee's target, then COMMIT to the
+ * payee until it claims and answers with the preimage. The payment is journaled
+ * before it is funded; if the payee never claims, the settlement loop
+ * (`settle.ts`) refunds it once it expires.
  */
 import { hex } from '@scure/base'
 import { sha256 } from '@noble/hashes/sha2.js'
@@ -115,11 +115,41 @@ export const payInvoice = async (
   const receiver = xOnlyTarget(entry.target)
   const payeeDelta = entry.incoming_delta_secs ?? deps.cassis.defaultIncomingDelta(network)
   const expiry = now() + payeeDelta + TRANSIT_SLACK_SECS
-  const descriptor = outgoingDescriptor(deps.operator, deps.senderPubkey, expiry)
+  const descriptor = outgoingDescriptor(deps.operator, deps.senderPubkey, expiry, receiver)
   const script = vhtlcScript(deps.operator, hash, receiver, descriptor)
   const address = vhtlcAddress(deps.operator, script)
 
-  // Journal first: from here on, money may be locked.
+  const peer = invoice.iroh_peer_id!
+  const relay = invoice.iroh_relay
+  const locked = (reason: string) =>
+    new Error(
+      `${reason}. ${sats} sats stay locked until ${new Date(expiry * 1000).toLocaleTimeString()} and are refunded after that.`,
+    )
+
+  // Announce the HTLC before funding anything: the payee may refuse it.
+  const prepare = JSON.stringify({
+    PreparePayee: {
+      payment_hash: hash,
+      network,
+      expiry,
+      ...(invoice.metadata !== undefined ? { metadata: invoice.metadata } : {}),
+    },
+  })
+  try {
+    const answer = JSON.parse(await deps.endpoint.hopRequest(peer, relay, prepare)) as {
+      PayeePrepared?: { Ok?: null; Err?: string }
+    }
+    const refusal = answer.PayeePrepared?.Err
+    if (refusal) throw new InvoiceNotPayable(`the payee refused the payment: ${refusal}`)
+    if (!answer.PayeePrepared || !('Ok' in answer.PayeePrepared)) {
+      throw new InvoiceNotPayable(`the payee gave an unexpected answer: ${JSON.stringify(answer)}`)
+    }
+  } catch (err) {
+    if (err instanceof InvoiceNotPayable) throw err
+    throw new InvoiceNotPayable(`the payee could not be reached: ${errorMessage(err)}`)
+  }
+
+  // Journal next: from here on, money may be locked.
   const record: PaymentRecord = {
     invoice,
     network,
@@ -150,13 +180,15 @@ export const payInvoice = async (
   const funded = payments.update(hash, (r) => ({ ...r, status: 'pending', fundingTxid })) ?? record
   options.onFunded?.(funded)
 
-  const commit = JSON.stringify({ Commit: { payment_hash: hash, network, expiry, descriptor: { Arkade: descriptor } } })
-  const peer = invoice.iroh_peer_id!
-  const relay = invoice.iroh_relay
-  const locked = (reason: string) =>
-    new Error(
-      `${reason}. ${sats} sats stay locked until ${new Date(expiry * 1000).toLocaleTimeString()} and are refunded after that.`,
-    )
+  const commit = JSON.stringify({
+    Commit: {
+      payment_hash: hash,
+      network,
+      expiry,
+      descriptor: { Arkade: descriptor },
+      ...(invoice.metadata !== undefined ? { metadata: invoice.metadata } : {}),
+    },
+  })
 
   let accepted = false
   for (;;) {

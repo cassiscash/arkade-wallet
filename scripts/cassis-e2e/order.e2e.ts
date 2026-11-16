@@ -1,12 +1,12 @@
 /**
  * End to end: this wallet's Cassis payer, payee and Order Protocol client
- * against a real cassis node (`cassis-cli order-demo`) on a regtest Arkade
+ * against a real cassis node (`cassis-wallet order-demo`) on an Arkade
  * operator, over iroh relays. Run through `scripts/cassis-e2e/run.sh`, which
- * starts the operator and the merchant and sets:
+ * builds the merchant and sets:
  *
  *   CASSIS_E2E_OPERATOR  arkd URL       CASSIS_E2E_ESPLORA  Esplora URL
- *   CASSIS_E2E_NOTE      arknote to fund the wallet with
- *   CASSIS_E2E_COP       the merchant's cop: URI
+ *   CASSIS_E2E_NOTE      arknote to fund the merchant with
+ *   CASSIS_E2E_COP       the merchant's cop: URI, to reuse a running one
  *
  * Drives the same code the Order screen drives, minus React.
  */
@@ -64,7 +64,7 @@ const memoryStorage = (): Storage => {
   }
 }
 
-describe('cassis order flow against cassis-cli order-demo', () => {
+describe('cassis order flow against cassis-wallet order-demo', () => {
   const identity = SingleKey.fromRandomBytes()
   let wallet: Wallet
   let operator: ArkadeOperator

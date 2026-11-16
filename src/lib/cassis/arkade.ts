@@ -43,7 +43,12 @@ export interface ArkadeDescriptor {
   unilateral_claim_delay: number
   unilateral_refund_delay: number
   unilateral_refund_without_receiver_delay: number
+  /** Receiver's x-only key, hex: the descriptor names who may claim it. */
+  target: string
 }
+
+/** How long before its VHTLC's batch expires an incoming HTLC must be over, as `cassis-arkade` requires. */
+export const SWEEP_MARGIN_SECS = 20 * 60
 
 /** What the wallet knows about its operator. */
 export interface ArkadeOperator {
@@ -157,11 +162,12 @@ export const vhtlcScript = (
 export const vhtlcAddress = (operator: ArkadeOperator, script: VHTLC.Script): string =>
   script.address(operator.addressPrefix, hex.decode(operator.serverPubkey)).encode()
 
-/** The descriptor of an HTLC this wallet funds from `sender`, refundable at `expiry`. */
+/** The descriptor of an HTLC this wallet funds from `sender` to `receiver`, refundable at `expiry`. */
 export const outgoingDescriptor = (
   operator: Pick<ArkadeOperator, 'unilateralExitDelay'>,
   sender: string,
   expiry: number,
+  receiver: string,
 ): ArkadeDescriptor => {
   if (!Number.isInteger(expiry) || expiry < MIN_TIMESTAMP_LOCKTIME || expiry > 0xffffffff) {
     throw new HtlcError(`expiry ${expiry} is not an absolute unix timestamp`)
@@ -177,8 +183,13 @@ export const outgoingDescriptor = (
     // as the claim; only the sender-alone path waits out the receiver's head start.
     unilateral_refund_delay: claimDelay,
     unilateral_refund_without_receiver_delay: secondsSequence(claimDelaySecs + UNILATERAL_REFUND_GAP_SECS),
+    target: receiver,
   }
 }
+
+/** Whether `descriptor` locks its HTLC to `receiver`, as a payee checks on COMMIT. */
+export const descriptorPays = (descriptor: ArkadeDescriptor, receiver: string): boolean =>
+  descriptor.target === receiver
 
 /** The operator accepts the VHTLC's timelocks and the receiver keeps its head start. */
 export const checkTimelocks = (operator: Pick<ArkadeOperator, 'unilateralExitDelay'>, script: VHTLC.Script) => {
@@ -203,6 +214,8 @@ export interface VhtlcVtxo {
   txid: string
   vout: number
   value: number
+  /** When the VTXO's batch expires (unix seconds), when the indexer says. */
+  expiresAt?: number
 }
 
 /** The single unspent VTXO at a VHTLC. */
@@ -213,8 +226,15 @@ export const unspentVtxoAt = async (indexer: IndexerProvider, script: VHTLC.Scri
   )
   if (unspent.length === 0) throw new HtlcError('no unspent VTXO at the VHTLC address yet', true)
   if (unspent.length > 1) throw new HtlcError(`expected one VTXO at the VHTLC address, found ${unspent.length}`)
-  const [{ txid, vout, value }] = unspent
-  return { txid, vout, value: Number(value) }
+  const [{ txid, vout, value, expiresAt }] = unspent
+  return {
+    txid,
+    vout,
+    value: Number(value),
+    ...(expiresAt instanceof Date && Number.isFinite(expiresAt.getTime())
+      ? { expiresAt: Math.floor(expiresAt.getTime() / 1000) }
+      : {}),
+  }
 }
 
 const serverUnrollScript = (operator: ArkadeOperator) => {

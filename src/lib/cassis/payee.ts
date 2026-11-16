@@ -1,10 +1,11 @@
 /**
  * Receiving Cassis payments on this wallet's Arkade operator.
  *
- * Mirrors the payee role of cassis-core (`node/payee.rs`): an invoice names
- * the wallet's x-only key as the VHTLC receiver and its iroh endpoint as
- * where COMMIT goes; on COMMIT the wallet verifies the VHTLC the payer funded
- * and claims it, revealing the preimage, which it answers with.
+ * Mirrors the payee role of cassis-core (`node/payee.rs`): a direct invoice is
+ * signed by the wallet's iroh endpoint, names the wallet's x-only key as the
+ * VHTLC receiver and that endpoint as where PREPARE_PAYEE and COMMIT go; on
+ * COMMIT the wallet verifies the VHTLC the payer funded and claims it,
+ * revealing the preimage, which it answers with.
  *
  * The preimage is derived from the wallet key and a public nonce, so no
  * secret is ever stored. COMMITs are only answered while the app is open:
@@ -17,9 +18,11 @@ import type { Identity, IndexerProvider, RestArkProvider } from '@arkade-os/sdk'
 import { sleep as defaultSleep } from '../sleep'
 import {
   HtlcError,
+  SWEEP_MARGIN_SECS,
   arkadeDescriptor,
   checkTimelocks,
   claimVhtlc,
+  descriptorPays,
   satsForMsat,
   unspentVtxoAt,
   vhtlcScript,
@@ -29,7 +32,7 @@ import {
 import { invoicePreimage, type DeterministicSigner } from './keys'
 import { errorMessage, unixNow } from './payer'
 import { invoices, type InvoiceRecord } from './store'
-import type { CassisModule, Commit, Invoice } from './wasm'
+import type { CassisModule, Commit, Invoice, PreparePayee } from './wasm'
 
 /** How long COMMIT works before answering `Pending`. */
 const INLINE_WAIT_MS = 5_000
@@ -44,8 +47,12 @@ export interface PayeeDeps {
   identity: Identity & DeterministicSigner
   /** The wallet's x-only key, hex: the VHTLC receiver. */
   receiverPubkey: string
-  /** The payee endpoint: its id goes in invoices. */
-  endpoint: { id: string; homeRelay(): Promise<string | undefined> }
+  /** The payee endpoint: its id goes in invoices, and it signs them. */
+  endpoint: {
+    id: string
+    homeRelay(): Promise<string | undefined>
+    signInvoice(json: string): string | Promise<string>
+  }
   indexer: IndexerProvider
   ark: Pick<RestArkProvider, 'submitTx' | 'finalizeTx'>
   /** Where claimed sats land. */
@@ -70,10 +77,10 @@ export const createInvoice = async (
   if (params.expiresAt <= now) throw new Error('invoice expiry must be in the future')
   const nonce = hex.encode(randomBytes(16))
   const preimage = await invoicePreimage(deps.identity, nonce)
-  const invoice: Invoice = {
+  const unsigned: Invoice = {
     payment_hash: hex.encode(sha256(preimage)),
     amount_msat: params.amountMsat,
-    payee: deps.receiverPubkey,
+    payee: deps.endpoint.id,
     expires_at: params.expiresAt,
     networks: [
       {
@@ -83,20 +90,40 @@ export const createInvoice = async (
       },
     ],
     description: params.description ?? null,
-    autocommit: false,
     iroh_peer_id: deps.endpoint.id,
   }
   const relay = await deps.endpoint.homeRelay()
-  if (relay) invoice.iroh_relay = relay
+  if (relay) unsigned.iroh_relay = relay
+  // A direct invoice is signed by the payee endpoint key the invoice names.
+  const invoice = JSON.parse(await deps.endpoint.signInvoice(JSON.stringify(unsigned))) as Invoice
+  if (invoice.payment_hash !== unsigned.payment_hash) throw new Error('the endpoint signed another invoice')
   invoices.put(invoice.payment_hash, { invoice, nonce, status: 'pending', createdAt: now, flowId: params.flowId })
   return invoice
 }
 
 type CommitState = { kind: 'claiming' } | { kind: 'failed'; reason: string }
 
+/** What paying `record` with an HTLC on `network` expiring at `expiry` needs, as `cassis-core` checks it. */
+const payableOn = (
+  deps: PayeeDeps,
+  record: InvoiceRecord,
+  network: string,
+  expiry: number,
+): { entry: InvoiceRecord['invoice']['networks'][number]; claimBy: number } => {
+  const now = (deps.now ?? unixNow)()
+  if (record.status === 'claimed') throw new Error('invoice already paid')
+  if (record.status === 'expired' || record.invoice.expires_at <= now) throw new Error('invoice expired')
+  const entry = record.invoice.networks.find((candidate) => candidate.network === network)
+  if (!entry) throw new Error(`invoice is not payable on ${network}`)
+  const delta = Math.max(entry.incoming_delta_secs ?? 0, deps.cassis.defaultIncomingDelta(network))
+  const claimBy = expiry - delta
+  if (claimBy <= now) throw new Error('HTLC expires too soon to claim it')
+  return { entry, claimBy }
+}
+
 /**
- * Answers `cassis-hop` requests as a payee: COMMIT only, since this wallet
- * does not route. Hand it to `CassisEndpoint.serveHop`.
+ * Answers `cassis-hop` requests as a payee: PREPARE_PAYEE and COMMIT only,
+ * since this wallet does not route. Hand it to `CassisEndpoint.serveHop`.
  */
 export const payeeHandler = (deps: PayeeDeps) => {
   const commits = new Map<string, CommitState>()
@@ -108,6 +135,17 @@ export const payeeHandler = (deps: PayeeDeps) => {
       commits.delete(hash)
     } catch (err) {
       commits.set(hash, { kind: 'failed', reason: errorMessage(err) })
+    }
+  }
+
+  const prepare = (prepare: PreparePayee): unknown => {
+    try {
+      const record = invoices.get(prepare.payment_hash)
+      if (!record) throw new Error('unknown invoice')
+      payableOn(deps, record, prepare.network, prepare.expiry)
+      return { PayeePrepared: { Ok: null } }
+    } catch (err) {
+      return { PayeePrepared: { Err: errorMessage(err) } }
     }
   }
 
@@ -137,8 +175,12 @@ export const payeeHandler = (deps: PayeeDeps) => {
   }
 
   return async (request: string): Promise<string> => {
-    const parsed = JSON.parse(request) as { Commit?: Commit }
-    const response = parsed.Commit ? await onCommit(parsed.Commit) : { Error: 'this wallet does not route payments' }
+    const parsed = JSON.parse(request) as { PreparePayee?: PreparePayee; Commit?: Commit }
+    const response = parsed.PreparePayee
+      ? prepare(parsed.PreparePayee)
+      : parsed.Commit
+        ? await onCommit(parsed.Commit)
+        : { Error: 'this wallet does not route payments' }
     return JSON.stringify(response)
   }
 }
@@ -150,17 +192,12 @@ const tryClaim = async (deps: PayeeDeps, commit: Commit) => {
   const record = invoices.get(hash)
   if (!record) throw new Error('unknown invoice')
   if (record.status === 'claimed') return
-  if (record.status === 'expired' || record.invoice.expires_at <= now()) throw new Error('invoice expired')
-  const entry = record.invoice.networks.find((candidate) => candidate.network === commit.network)
-  if (!entry) throw new Error(`invoice is not payable on ${commit.network}`)
+  const { entry, claimBy } = payableOn(deps, record, commit.network, commit.expiry)
   const receiver = xOnlyTarget(entry.target)
   if (receiver !== deps.receiverPubkey) throw new Error('HTLC is not addressed to this wallet')
-  const delta = entry.incoming_delta_secs ?? deps.cassis.defaultIncomingDelta(commit.network)
-  // The claim itself must land before the HTLC can be refunded.
-  const claimBy = commit.expiry - delta
-  if (claimBy <= now()) throw new Error('HTLC expires too soon to claim it')
 
   const descriptor = arkadeDescriptor(commit.descriptor)
+  if (!descriptorPays(descriptor, receiver)) throw new Error('the HTLC does not pay this invoice')
   const script = vhtlcScript(deps.operator, hash, receiver, descriptor)
   checkTimelocks(deps.operator, script)
   if (descriptor.refund_locktime < commit.expiry) throw new Error('refund opens before the expiry')
@@ -176,6 +213,10 @@ const tryClaim = async (deps: PayeeDeps, commit: Commit) => {
     }
   }
   if (vtxo.value < satsForMsat(record.invoice.amount_msat)) throw new Error('VHTLC is worth less than the invoice')
+  // The VHTLC must outlive its batch by enough to claim before the operator can sweep it.
+  if (vtxo.expiresAt !== undefined && vtxo.expiresAt < commit.expiry + SWEEP_MARGIN_SECS) {
+    throw new Error(`VHTLC's batch expires at ${vtxo.expiresAt}, less than ${SWEEP_MARGIN_SECS}s after the HTLC`)
+  }
 
   const preimage = await invoicePreimage(deps.identity, record.nonce)
   if (hex.encode(sha256(preimage)) !== hash) throw new Error('preimage does not match the invoice')

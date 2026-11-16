@@ -63,11 +63,11 @@ const xOnly = async (key: SingleKey) => hex.encode(await key.xOnlyPublicKey())
 const invoiceFor = (preimage: Uint8Array, receiver: string, overrides: Partial<Invoice> = {}): Invoice => ({
   payment_hash: hex.encode(sha256(preimage)),
   amount_msat: 5_000_000,
-  payee: receiver,
+  payee: 'payee-endpoint',
+  payee_signature: 'aa'.repeat(64),
   expires_at: NOW + 3600,
   networks: [{ network: 'arkade::localhost:7070', target: { XOnlyPubKey: receiver }, incoming_delta_secs: 1200 }],
   description: 'Pepperoni',
-  autocommit: false,
   iroh_peer_id: 'payee-endpoint',
   ...overrides,
 })
@@ -128,16 +128,23 @@ describe('cassis payer', () => {
     const preimage = new Uint8Array(32).fill(1)
     const receiver = await xOnly(payee)
     const invoice = invoiceFor(preimage, receiver)
-    const deps = await payerDeps(['Pending', { Committed: hex.encode(preimage) }])
+    const deps = await payerDeps([{ PayeePrepared: { Ok: null } }, 'Pending', { Committed: hex.encode(preimage) }])
     const payable = preparePayment(deps, JSON.stringify(invoice))
 
     await expect(payInvoice(deps, payable)).resolves.toBe(hex.encode(preimage))
 
     const expiry = NOW + 1200 + 60
-    const descriptor = outgoingDescriptor(operator, deps.senderPubkey, expiry)
+    const descriptor = outgoingDescriptor(operator, deps.senderPubkey, expiry, receiver)
     const address = vhtlcAddress(operator, vhtlcScript(operator, invoice.payment_hash, receiver, descriptor))
     expect(deps.send).toHaveBeenCalledWith({ address, amount: 5000 })
-    const commit = JSON.parse(vi.mocked(deps.endpoint.hopRequest).mock.calls[0][2])
+    const [prepare, commit] = vi.mocked(deps.endpoint.hopRequest).mock.calls.map((call) => JSON.parse(call[2]))
+    expect(prepare).toEqual({
+      PreparePayee: {
+        payment_hash: invoice.payment_hash,
+        network: 'arkade::localhost:7070',
+        expiry,
+      },
+    })
     expect(commit).toEqual({
       Commit: {
         payment_hash: invoice.payment_hash,
@@ -153,11 +160,29 @@ describe('cassis payer', () => {
     })
   })
 
+  it('refuses an invoice the payee will not take before funding anything', async () => {
+    const preimage = new Uint8Array(32).fill(4)
+    const receiver = await xOnly(payee)
+    const invoice = invoiceFor(preimage, receiver)
+    const refused = await payerDeps([{ PayeePrepared: { Err: 'unknown invoice' } }])
+    await expect(payInvoice(refused, preparePayment(refused, JSON.stringify(invoice)))).rejects.toThrow(
+      /payee refused.*unknown invoice/,
+    )
+    expect(refused.send).not.toHaveBeenCalled()
+    expect(payments.get(invoice.payment_hash)).toBeUndefined()
+
+    const unreachable = await payerDeps([new Error('connect timed out')])
+    await expect(payInvoice(unreachable, preparePayment(unreachable, JSON.stringify(invoice)))).rejects.toThrow(
+      /could not be reached/,
+    )
+    expect(unreachable.send).not.toHaveBeenCalled()
+  })
+
   it('keeps a funded payment pending when the payee refuses, and refunds it after expiry', async () => {
     const preimage = new Uint8Array(32).fill(2)
     const receiver = await xOnly(payee)
     const invoice = invoiceFor(preimage, receiver)
-    const deps = await payerDeps([{ Error: 'unknown invoice' }])
+    const deps = await payerDeps([{ PayeePrepared: { Ok: null } }, { Error: 'unknown invoice' }])
     await expect(payInvoice(deps, preparePayment(deps, JSON.stringify(invoice)))).rejects.toThrow(/unknown invoice/)
     const record = payments.get(invoice.payment_hash)!
     expect(record.status).toBe('pending')
@@ -188,7 +213,7 @@ describe('cassis payer', () => {
     const preimage = new Uint8Array(32).fill(3)
     const receiver = await xOnly(payee)
     const invoice = invoiceFor(preimage, receiver)
-    const deps = await payerDeps([new Error('connect timed out')])
+    const deps = await payerDeps([{ PayeePrepared: { Ok: null } }, new Error('connect timed out')])
     await expect(payInvoice(deps, preparePayment(deps, JSON.stringify(invoice)))).rejects.toThrow(
       /could not be reached/,
     )
@@ -212,7 +237,14 @@ describe('cassis payee', () => {
     networkId: 'arkade::localhost:7070',
     identity: payee,
     receiverPubkey: await xOnly(payee),
-    endpoint: { id: 'payee-endpoint', homeRelay: async () => 'https://relay.example.com./' },
+    endpoint: {
+      id: 'payee-endpoint',
+      homeRelay: async () => 'https://relay.example.com./',
+      signInvoice: (json: string) => {
+        const invoice = JSON.parse(json) as Invoice
+        return JSON.stringify({ ...invoice, payee_signature: 'bb'.repeat(64) })
+      },
+    },
     indexer: {} as never,
     ark: {} as never,
     claimAddress: async () => 'tark1claim',
@@ -230,7 +262,8 @@ describe('cassis payee', () => {
     expect(hex.encode(sha256(await invoicePreimage(payee, record.nonce)))).toBe(invoice.payment_hash)
     expect(invoice).toMatchObject({
       amount_msat: 2_000_000,
-      payee: deps.receiverPubkey,
+      payee: 'payee-endpoint',
+      payee_signature: 'bb'.repeat(64),
       networks: [
         { network: 'arkade::localhost:7070', target: { XOnlyPubKey: deps.receiverPubkey }, incoming_delta_secs: 1200 },
       ],
@@ -244,7 +277,7 @@ describe('cassis payee', () => {
     const invoice = await createInvoice(deps, { amountMsat: 2_000_000, expiresAt: NOW + 900 })
     const sender = await xOnly(payer)
     const expiry = NOW + 1260
-    const descriptor = outgoingDescriptor(operator, sender, expiry)
+    const descriptor = outgoingDescriptor(operator, sender, expiry, deps.receiverPubkey)
     unspentVtxoAt.mockResolvedValue({ txid: 'bb'.repeat(32), vout: 1, value: 2000 })
     claimVhtlc.mockResolvedValue('claim-txid')
     const handle = payeeHandler(deps)
@@ -270,7 +303,7 @@ describe('cassis payee', () => {
   it('refuses HTLCs that would let the payer take the money back first', async () => {
     const deps = await payeeDeps()
     const invoice = await createInvoice(deps, { amountMsat: 2_000_000, expiresAt: NOW + 900 })
-    const descriptor = outgoingDescriptor(operator, await xOnly(payer), NOW + 1260)
+    const descriptor = outgoingDescriptor(operator, await xOnly(payer), NOW + 1260, deps.receiverPubkey)
     const handle = payeeHandler(deps)
     const commit = (expiry: number, overrides = {}) =>
       JSON.stringify({
@@ -285,11 +318,46 @@ describe('cassis payee', () => {
     expect(JSON.parse(await handle(commit(NOW + 1260, { refund_locktime: NOW + 1000 })))).toEqual({
       Error: 'refund opens before the expiry',
     })
+    expect(JSON.parse(await handle(commit(NOW + 1260, { target: SERVER })))).toEqual({
+      Error: 'the HTLC does not pay this invoice',
+    })
+    unspentVtxoAt.mockResolvedValue({ txid: 'cc'.repeat(32), vout: 0, value: 2000, expiresAt: NOW + 1800 })
+    expect(JSON.parse(await handle(commit(NOW + 1260)))).toEqual({
+      Error: `VHTLC's batch expires at ${NOW + 1800}, less than 1200s after the HTLC`,
+    })
     unspentVtxoAt.mockResolvedValue({ txid: 'cc'.repeat(32), vout: 0, value: 1999 })
     expect(JSON.parse(await handle(commit(NOW + 1260)))).toEqual({ Error: 'VHTLC is worth less than the invoice' })
     expect(claimVhtlc).not.toHaveBeenCalled()
     expect(JSON.parse(await handle(JSON.stringify({ Prepare: {} })))).toEqual({
       Error: 'this wallet does not route payments',
     })
+  })
+
+  it('vets PREPARE_PAYEE before the payer funds anything', async () => {
+    const deps = await payeeDeps()
+    const invoice = await createInvoice(deps, { amountMsat: 2_000_000, expiresAt: NOW + 900 })
+    const handle = payeeHandler(deps)
+    const prepare = (overrides = {}) =>
+      handle(
+        JSON.stringify({
+          PreparePayee: {
+            payment_hash: invoice.payment_hash,
+            network: 'arkade::localhost:7070',
+            expiry: NOW + 1260,
+            ...overrides,
+          },
+        }),
+      )
+    expect(JSON.parse(await prepare())).toEqual({ PayeePrepared: { Ok: null } })
+    expect(JSON.parse(await prepare({ expiry: NOW + 600 }))).toEqual({
+      PayeePrepared: { Err: 'HTLC expires too soon to claim it' },
+    })
+    expect(JSON.parse(await prepare({ network: 'liquid' }))).toEqual({
+      PayeePrepared: { Err: 'invoice is not payable on liquid' },
+    })
+    expect(JSON.parse(await prepare({ payment_hash: '00'.repeat(32) }))).toEqual({
+      PayeePrepared: { Err: 'unknown invoice' },
+    })
+    expect(claimVhtlc).not.toHaveBeenCalled()
   })
 })
