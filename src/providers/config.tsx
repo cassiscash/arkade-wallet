@@ -1,6 +1,6 @@
 import { ReactNode, createContext, useEffect, useState } from 'react'
 import { readConfigFromStorage, saveConfigToStorage } from '../lib/storage'
-import { defaultArkServer, devServer } from '../lib/constants'
+import { defaultArkServer, fromRuntimeEnv } from '../lib/constants'
 import { Config, Currencies, Themes, Unit } from '../lib/types'
 import { normalizeBitcoinUnit } from '../lib/format'
 import { setHapticsEnabled } from '../lib/haptics'
@@ -75,8 +75,11 @@ const updateDefaultConfig = (config: Partial<Config>): Config => {
   return updatedConfig
 }
 
-const shouldUseDevEnvArkServer = (aspUrl: string) =>
-  import.meta.env.DEV && import.meta.env.VITE_ARK_SERVER && aspUrl === devServer
+// An explicit VITE_ARK_SERVER passed to the dev server (pnpm start:mutinynet,
+// pnpm start:mainnet) names the backend for this run, so it wins over whatever
+// an earlier session persisted. Production builds keep honoring stored config.
+const devEnvArkServer = (): string | undefined =>
+  import.meta.env.DEV ? fromRuntimeEnv(import.meta.env.VITE_ARK_SERVER) : undefined
 
 export const resolveTheme = (theme: Themes): Themes.Dark | Themes.Light => {
   if (theme === Themes.Auto) {
@@ -137,8 +140,8 @@ export const ConfigProvider = ({ children }: { children: ReactNode }) => {
     let config = readConfigFromStorage() ?? { ...defaultConfig }
     // merge with defaults to ensure all fields are present
     config = updateDefaultConfig(config)
-    const devArkServer = import.meta.env.VITE_ARK_SERVER
-    if (shouldUseDevEnvArkServer(config.aspUrl) && devArkServer) {
+    const devArkServer = devEnvArkServer()
+    if (devArkServer) {
       config.aspUrl = devArkServer
     }
     updateConfig(config)
