@@ -22,6 +22,13 @@ export interface NoteInfo {
   satoshis: number
 }
 
+/** What a Cassis flow opens: a `cop://` URI, a web address that publishes
+ * one, or a bare Cassis invoice; `session` reopens a recorded order. */
+export interface OrderInfo {
+  input: string
+  session?: string
+}
+
 export interface DeepLinkInfo {
   appId: string
   query?: string
@@ -90,6 +97,7 @@ export type TxInfo = Tx | undefined
 interface FlowContextProps {
   initInfo: InitInfo
   noteInfo: NoteInfo
+  orderInfo: OrderInfo | undefined
   deepLinkInfo: DeepLinkInfo | undefined
   appIntent: AppIntentState | undefined
   recvInfo: RecvInfo
@@ -98,6 +106,7 @@ interface FlowContextProps {
   txInfo: TxInfo
   setInitInfo: (arg0: InitInfo) => void
   setNoteInfo: (arg0: NoteInfo) => void
+  setOrderInfo: (arg0: OrderInfo | undefined) => void
   setDeepLinkInfo: (arg0: DeepLinkInfo) => void
   setAppIntent: (arg0: AppIntentState | undefined) => void
   setRecvInfo: (arg0: SetStateAction<RecvInfo>) => void
@@ -140,6 +149,7 @@ export const emptySendInfo: SendInfo = {
 export const FlowContext = createContext<FlowContextProps>({
   initInfo: emptyInitInfo,
   noteInfo: emptyNoteInfo,
+  orderInfo: undefined,
   deepLinkInfo: undefined,
   appIntent: undefined,
   recvInfo: emptyRecvInfo,
@@ -148,6 +158,7 @@ export const FlowContext = createContext<FlowContextProps>({
   txInfo: undefined,
   setInitInfo: () => {},
   setNoteInfo: () => {},
+  setOrderInfo: () => {},
   setDeepLinkInfo: () => {},
   setAppIntent: () => {},
   setRecvInfo: () => {},
@@ -162,6 +173,7 @@ export const FlowContext = createContext<FlowContextProps>({
 export const FlowProvider = ({ children }: { children: ReactNode }) => {
   const [initInfo, setInitInfo] = useState(emptyInitInfo)
   const [noteInfo, setNoteInfo] = useState(emptyNoteInfo)
+  const [orderInfo, setOrderInfo] = useState<OrderInfo | undefined>()
   const [deepLinkInfo, setDeepLinkInfo] = useState<DeepLinkInfo | undefined>()
   // Captured during the first render, before any navigation pushState clears the query.
   const [appIntent, setAppIntent] = useState<AppIntentState | undefined>(readInitialAppIntent)
@@ -177,6 +189,7 @@ export const FlowProvider = ({ children }: { children: ReactNode }) => {
     setDeepLinkInfo(undefined)
     setInitInfo(emptyInitInfo)
     setNoteInfo(emptyNoteInfo)
+    setOrderInfo(undefined)
     setRecvInfo(emptyRecvInfo)
     setSendInfo(emptySendInfo)
     setSwapFromAssetId(undefined)
@@ -188,6 +201,7 @@ export const FlowProvider = ({ children }: { children: ReactNode }) => {
       value={{
         initInfo,
         noteInfo,
+        orderInfo,
         deepLinkInfo,
         appIntent,
         recvInfo,
@@ -196,6 +210,7 @@ export const FlowProvider = ({ children }: { children: ReactNode }) => {
         txInfo,
         setInitInfo,
         setNoteInfo,
+        setOrderInfo,
         setDeepLinkInfo,
         setAppIntent,
         setRecvInfo,

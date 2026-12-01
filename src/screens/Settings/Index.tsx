@@ -21,6 +21,7 @@ import Password from './Password'
 import SettingsPageTransition from '../../components/SettingsPageTransition'
 import Haptics from './Haptics'
 import Contracts from './Contracts'
+import Cassis from './Cassis'
 import Solvers from './Solvers'
 import LanguageSettings from './Language'
 import Lnurl from './Lnurl'
@@ -56,6 +57,8 @@ function settingsContent(option: SettingsOptions): JSX.Element {
       return <Logs />
     case SettingsOptions.Language:
       return <LanguageSettings />
+    case SettingsOptions.Cassis:
+      return <Cassis />
     case SettingsOptions.Notes:
       return <NotesForm />
     case SettingsOptions.Notifications:

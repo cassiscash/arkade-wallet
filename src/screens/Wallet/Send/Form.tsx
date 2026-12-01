@@ -14,6 +14,8 @@ import {
 } from '../../../lib/address'
 import { AspContext } from '../../../providers/asp'
 import { isArkNote } from '../../../lib/arknote'
+import { isCassisInput } from '../../../lib/cassis/input'
+import { looksLikeWebAddress } from '../../../lib/cassis/cop/web'
 import InputAmount, { type InputAmountMode } from '../../../components/InputAmount'
 import InputAddress from '../../../components/InputAddress'
 import Header from '../../../components/Header'
@@ -124,12 +126,12 @@ export const isPlainOnchainTypedRecipient = (value: string): boolean => {
     const decoded = decodeBip21(value)
     return Boolean(
       decoded.address &&
-        isBTCAddress(decoded.address) &&
-        !decoded.arkAddress &&
-        !decoded.invoice &&
-        !decoded.lnUrl &&
-        !decoded.assetId &&
-        !hasBrantaParams(value),
+      isBTCAddress(decoded.address) &&
+      !decoded.arkAddress &&
+      !decoded.invoice &&
+      !decoded.lnUrl &&
+      !decoded.assetId &&
+      !hasBrantaParams(value),
     )
   } catch {
     return false
@@ -190,7 +192,7 @@ export default function SendForm() {
   const { aspInfo } = useContext(AspContext)
   const { config, effectiveTheme, useFiat } = useContext(ConfigContext)
   const { toFiat, fromFiat, fiatDecimals } = useContext(FiatContext)
-  const { appIntent, sendInfo, resetFlow, setNoteInfo, setSendInfo } = useContext(FlowContext)
+  const { appIntent, sendInfo, resetFlow, setNoteInfo, setOrderInfo, setSendInfo } = useContext(FlowContext)
   const { amountIsAboveMaxLimit, amountIsBelowMinLimit, utxoTxsAllowed, vtxoTxsAllowed } = useContext(LimitsContext)
   const { navigate } = useContext(NavigationContext)
   const { outcomeOf, sendRouter } = useContext(SwapsContext)
@@ -405,6 +407,10 @@ export default function SendForm() {
     const parseRecipient = async () => {
       if (!recipient) return
       const lowerCaseData = recipient.toLowerCase().replace(/^lightning:/, '')
+      if (isCassisInput(recipient)) {
+        setOrderInfo({ input: recipient.trim() })
+        return navigate(Pages.CassisOrder)
+      }
       if (isURLWithLightningQueryString(recipient)) {
         const url = new URL(recipient)
         return setRecipient(url.searchParams.get('lightning')!)
@@ -513,6 +519,11 @@ export default function SendForm() {
       }
       if (isValidLnUrl(lowerCaseData)) {
         return setSendInfo((prev) => ({ ...prev, ...noTarget, recipient, lnUrl: lowerCaseData }))
+      }
+      // A web address may publish a Cassis order (`<link rel="cassis-order">`).
+      if (!isAssetSend && looksLikeWebAddress(recipient)) {
+        setOrderInfo({ input: recipient.trim() })
+        return navigate(Pages.CassisOrder)
       }
       setRecipientError(t('send.invalidRecipient'))
       setReadyToParse(false)
@@ -692,9 +703,9 @@ export default function SendForm() {
 
   const lnurlAmountUnavailable = Boolean(
     lnUrlResponse &&
-      !lnUrlResponse.sendRanges.some(
-        ({ min, max }) => (sendInfo.satoshis ?? 0) >= min && (sendInfo.satoshis ?? 0) <= max,
-      ),
+    !lnUrlResponse.sendRanges.some(
+      ({ min, max }) => (sendInfo.satoshis ?? 0) >= min && (sendInfo.satoshis ?? 0) <= max,
+    ),
   )
 
   // manage button label and errors
@@ -910,9 +921,9 @@ export default function SendForm() {
   // Until the field's text is parsed, sendInfo still describes the previous recipient.
   const canSaveRecipient = Boolean(
     sendInfo.recipient === recipient &&
-      destination &&
-      isReusableContact(destination) &&
-      !contactForAddress(destination),
+    destination &&
+    isReusableContact(destination) &&
+    !contactForAddress(destination),
   )
   const savingAsContact = canSaveRecipient && sendInfo.saveAsContact?.address === destination
 

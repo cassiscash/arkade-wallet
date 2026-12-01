@@ -1,6 +1,7 @@
 import { useContext } from 'react'
 import { ArkNote } from '@arkade-os/sdk'
 import { isArkNote } from '@/lib/arknote'
+import { isCassisInput } from '@/lib/cassis/input'
 import { consoleError } from '@/lib/logs'
 import Scanner from '@/components/Scanner'
 import { useTranslation } from '@/providers/language'
@@ -11,13 +12,17 @@ import { overlaySlideUp, overlayStyle } from '@/lib/animations'
 import { NavigationContext, Pages } from '@/providers/navigation'
 
 export default function WalletScan() {
-  const { setNoteInfo, setSendInfo } = useContext(FlowContext)
+  const { setNoteInfo, setOrderInfo, setSendInfo } = useContext(FlowContext)
   const { replace, goBack } = useContext(NavigationContext)
 
   const prefersReducedMotion = useReducedMotion()
   const { t } = useTranslation()
 
   const handleData = (recipient: string) => {
+    if (isCassisInput(recipient)) {
+      setOrderInfo({ input: recipient.trim() })
+      return replace(Pages.CassisOrder)
+    }
     if (isArkNote(recipient)) {
       try {
         const { value } = ArkNote.fromString(recipient)

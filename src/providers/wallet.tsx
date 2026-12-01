@@ -38,6 +38,7 @@ import { AssetsContext } from './assets'
 import { NotificationsContext } from './notifications'
 import { FlowContext, type InitInfo } from './flow'
 import { arkNoteInUrl } from '../lib/arknote'
+import { copUriInUrl } from '../lib/cassis/cop/uri'
 import { deepLinkInUrl } from '../lib/deepLink'
 import { assetNameChanged, referencedAssetIds } from '../lib/assets'
 import { consoleError } from '../lib/logs'
@@ -52,6 +53,7 @@ import { lnurlResyncOnPayment, syncLnurlActivity } from '../lib/lnurlActivitySyn
 import { assetSwapRepository, type WalletAssetSwap } from '../lib/swapRepository'
 import { nsecToPrivateKey, getPrivateKey, noUserDefinedPassword } from '../lib/privateKey'
 import { hasMnemonic, getMnemonic, deriveNostrKeyFromMnemonic } from '../lib/mnemonic'
+import { keysFromSeed, seedFromMnemonic, seedFromPrivateKey, setCassisKeys } from '../lib/cassis/keys'
 import { passkeyMnemonic } from '../lib/passkey'
 import { resolveWalletMode } from '../lib/walletMode'
 import { calcBatchLifetimeMs, calcNextRollover } from '../lib/wallet'
@@ -234,7 +236,9 @@ export const WalletProvider = ({ children }: { children: ReactNode }) => {
   const { initialiseNostrBackup } = useContext(BackupContext)
   const { config, updateConfig } = useContext(ConfigContext)
   const { navigate } = useContext(NavigationContext)
-  const { setNoteInfo, noteInfo, setDeepLinkInfo, deepLinkInfo } = useContext(FlowContext)
+  const { setNoteInfo, noteInfo, setOrderInfo, setDeepLinkInfo, deepLinkInfo } = useContext(FlowContext)
+  // A `#cop://...` link the wallet was opened with, until it is shown.
+  const [orderInUrl, setOrderInUrl] = useState('')
   const { notifyTxSettled } = useContext(NotificationsContext)
   const { t } = useTranslation()
 
@@ -695,6 +699,7 @@ export const WalletProvider = ({ children }: { children: ReactNode }) => {
     if (dlInfo) {
       setDeepLinkInfo(dlInfo)
     }
+    setOrderInUrl(copUriInUrl())
     const note = arkNoteInUrl()
     if (note) {
       try {
@@ -715,13 +720,19 @@ export const WalletProvider = ({ children }: { children: ReactNode }) => {
       navigate(Pages.NotesRedeem)
       return
     }
+    if (orderInUrl) {
+      setOrderInfo({ input: orderInUrl })
+      setOrderInUrl('')
+      navigate(Pages.CassisOrder)
+      return
+    }
     // if app url is present, navigate to it
     if (!deepLinkInfo?.appId) return
     switch (deepLinkInfo?.appId) {
       default:
         navigate(Pages.Wallet)
     }
-  }, [initialized, dataReady, noteInfo.satoshis, deepLinkInfo])
+  }, [initialized, dataReady, noteInfo.satoshis, deepLinkInfo, orderInUrl])
 
   const reloadWallet = async (swWallet = svcWallet) => {
     if (!swWallet) return
@@ -1158,12 +1169,14 @@ export const WalletProvider = ({ children }: { children: ReactNode }) => {
         persisted: config.walletMode,
       })
       initialiseNostrBackup(deriveNostrKeyFromMnemonic(credentials.mnemonic, isMainnet(network)))
+      setCassisKeys(keysFromSeed(seedFromMnemonic(credentials.mnemonic)))
       updateConfig({ ...config, pubkey, walletMode })
     } else if (credentials.privateKey) {
       identity = SingleKey.fromPrivateKey(credentials.privateKey)
       pubkey = hex.encode(secp256k1.getPublicKey(credentials.privateKey))
       walletMode = 'static'
       initialiseNostrBackup(credentials.privateKey)
+      setCassisKeys(keysFromSeed(seedFromPrivateKey(credentials.privateKey)))
       updateConfig({ ...config, pubkey, walletMode })
     } else {
       throw new Error('Either mnemonic or privateKey must be provided')
@@ -1269,6 +1282,7 @@ export const WalletProvider = ({ children }: { children: ReactNode }) => {
     reloadTimerRef.current = undefined
     lnurlResyncRef.current?.cancel()
     removeServiceWorkerMessageHandler()
+    setCassisKeys(undefined)
     await svcWallet.clear()
     openedThisSession.current = false
     setAuthState('locked')
@@ -1296,6 +1310,7 @@ export const WalletProvider = ({ children }: { children: ReactNode }) => {
     clearTimeout(reloadTimerRef.current)
     reloadTimerRef.current = undefined
     removeServiceWorkerMessageHandler()
+    setCassisKeys(undefined)
     forgetLnurlSends()
     // clearStorage() wipes every key, so contacts and recents go with it.
     await clearStorage()

@@ -111,3 +111,4 @@ A task is complete when:
 - Validate only what is relevant to keep iteration fast.
 - If you discover repository-specific conventions not listed here, append them to this file.
 - Do not use bun unless we explicitly migrate to it
+- Cassis support lives in `src/lib/cassis/` on top of `vendor/cassis-wasm/`, which is generated from the Rust crate in `cassis-wasm/` by `scripts/build-cassis-wasm.sh`: never edit the vendored files by hand. See `docs/cassis.md`.

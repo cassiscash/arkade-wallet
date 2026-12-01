@@ -53,6 +53,7 @@ export const SETTINGS_OPTION_KEY: Record<SettingsOptions, string> = {
   [SettingsOptions.ArkadeMint]: 'settings.arkadeMint',
   [SettingsOptions.Backup]: 'settings.backup',
   [SettingsOptions.BitcoinUnit]: 'settings.bitcoinUnit',
+  [SettingsOptions.Cassis]: 'settings.cassis',
   [SettingsOptions.Contracts]: 'settings.contracts',
   [SettingsOptions.Currency]: 'settings.currency',
   [SettingsOptions.Display]: 'settings.display',

@@ -81,6 +81,9 @@ importers:
       framer-motion:
         specifier: ^12.34.3
         version: 12.34.3(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      hypereffect:
+        specifier: 0.3.0
+        version: 0.3.0
       light-bolt11-decoder:
         specifier: ^3.2.0
         version: 3.2.0
@@ -2079,6 +2082,10 @@ packages:
     resolution: {integrity: sha512-+dQSyqPh4x1hlO1swXBiNb2HzTDN1I2IGLQx1GrBuiqFJfoMrnZWwVmatvSiO+Iz8fBUnf+lekwNo4c2LlXItg==}
     engines: {node: '>=14'}
     hasBin: true
+
+  hypereffect@0.3.0:
+    resolution: {integrity: sha512-kmXJSnoapZEwfFaj/1JzqkYL7SlRpe/nPQDwCgTgeMb5vg08vfqD0EA2CQAX/ikSoZgYPuoL26wlvHL53vh+xg==}
+    engines: {node: '>=20'}
 
   iconv-lite@0.6.3:
     resolution: {integrity: sha512-4fCk79wshMdzMp2rH06qWrJE4iolqLhCUH+OiuIgU++RB0+94NlDL81atO7GX55uUKueo0txHNtvEyI6D7WdMw==}
@@ -5239,6 +5246,10 @@ snapshots:
       - supports-color
 
   husky@8.0.3: {}
+
+  hypereffect@0.3.0:
+    dependencies:
+      '@marcbachmann/cel-js': 8.0.0
 
   iconv-lite@0.6.3:
     dependencies:

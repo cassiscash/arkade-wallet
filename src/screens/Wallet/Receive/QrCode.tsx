@@ -2,6 +2,7 @@ import { useContext, useEffect, useState } from 'react'
 import Button from '../../../components/Button'
 import Padded from '../../../components/Padded'
 import QrCode from '../../../components/QrCode'
+import { CassisContext } from '../../../providers/cassis'
 import { FlowContext, emptyRecvInfo } from '../../../providers/flow'
 import { NavigationContext, Pages } from '../../../providers/navigation'
 import { WalletContext } from '../../../providers/wallet'
@@ -116,6 +117,7 @@ export default function ReceiveQRCode() {
   const { assetBalances, assetMetadataCache, svcWallet, executorSettled, executorSettledCount } =
     useContext(WalletContext)
   const { utxoTxsAllowed, vtxoTxsAllowed } = useContext(LimitsContext)
+  const { available: cassisAvailable } = useContext(CassisContext)
   const { t } = useTranslation()
 
   const copyToClipboard = useCopyToClipboard()
@@ -868,6 +870,9 @@ export default function ReceiveQRCode() {
           <Button label={amountLabel} onClick={openAmountEntry} secondary />
           <Button label={t('receive.share')} onClick={handleShare} disabled={shareDisabled} />
         </FlexRow>
+        {cassisAvailable ? (
+          <Button label={t('cassis.receiveWithCassis')} onClick={() => navigate(Pages.CassisReceive)} variant='ghost' />
+        ) : null}
       </ButtonsOnBottom>
 
       {/* Amount bottom sheet */}

@@ -13,6 +13,7 @@ const keepEnglishTermAllowList = new Set([
   'accounts.total',
   'apps.dfx',
   'backup.title',
+  'settings.cassis',
   'common.sat',
   'common.sats',
   'common.total',

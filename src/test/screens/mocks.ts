@@ -183,6 +183,8 @@ export const mockFlowContextValue = {
   setAssetInfo: () => {},
   deepLinkInfo: undefined,
   setDeepLinkInfo: () => {},
+  orderInfo: undefined,
+  setOrderInfo: () => {},
   appIntent: undefined as AppIntentState | undefined,
   setAppIntent: () => {},
   resetFlow: () => {},
