@@ -12,9 +12,11 @@ The wallet pays and receives [Cassis](https://github.com/cassiscash/cassis) invo
   one with `<link rel="cassis-order">`) opens the merchant's order page, which the wallet draws with its own
   widgets, and the wallet's own payment screen for the invoices the merchant sends and the money it offers
   (`invoicerequest`).
-- **Receive**: the wallet runs its own payment portal, a COP server, while it is open, and hands out `cop://` links
-  to it for a set amount (in sats or fiat) or for what the payer chooses. Payers on any network reach it over
-  routers.
+- **Receive**: "Cassis link" in the receive screen's other formats shows a `cop://` link to the wallet's own payment
+  portal, a COP server it runs while it is open. With an amount set, the link carries it (`#amount=<sats>`) and the
+  portal sends the invoice for it as soon as a payer connects; without one, the payer gets a page with an amount
+  field. Every flow is marked `single_use`, so a payer's wallet that scans the link again returns to its own flow,
+  but any number of payers can use the same link. Payers on any network reach it over routers.
 
 It is the browser counterpart of [caskade](https://github.com/andunieee/caskade), and follows it closely.
 
@@ -34,7 +36,7 @@ It is the browser counterpart of [caskade](https://github.com/andunieee/caskade)
 | `src/lib/cassis/portal.ts`        | The wallet's payment portal, a COP server.                                                                                                              |
 | `src/lib/cassis/store.ts`         | Payments, order flows (with their last screen), merchants, routing relays.                                                                              |
 | `src/providers/cassis.tsx`        | Wiring: endpoints, settlement loop, retries around failing hops.                                                                                        |
-| `src/screens/Wallet/Cassis/`      | Order screen (`Hyper` draws the hypereffect page), payment sheet, receive links.                                                                        |
+| `src/screens/Wallet/Cassis/`      | Order screen (`Hyper` draws the hypereffect page), payment sheet.                                                                                       |
 | `src/screens/Settings/Cassis.tsx` | Payments, orders to reopen, merchants, routing relays.                                                                                                  |
 
 ## Why a wallet-side wasm crate
@@ -78,7 +80,8 @@ receiver (payee) key is the wallet's own x-only key, so refunds and claims land 
 - Order `session`s carry 128 bits of randomness and live in localStorage, which a wallet reset clears. A
   `single_use` URI scanned again resumes its flow (`force_resume`); a server that forgot it answers
   `session_not_found`, and the wallet still shows the last screen it saved.
-- The payee and portal only answer while the app is open: the receive screen says so.
+- The payee and portal only answer while the app is open: the receive screen says so. The link is made, and the
+  portal brought up, only once its format is picked, so opening the receive screen loads nothing.
 - The CSP allows `'wasm-unsafe-eval'` so the bindings can compile. It enables WebAssembly compilation only, not
   `eval()`.
 - A browser can only read web pages that allow it (CORS), so resolving a web address may fail where a native

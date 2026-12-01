@@ -77,6 +77,15 @@ describe('receiveTarget', () => {
 })
 
 describe('receiveMethods', () => {
+  it('offers Cassis last, among the other formats, showing its link once made', () => {
+    const cassis = { ...base, cassisOffered: true }
+    expect(receiveMethods(cassis).at(-1)).toBe('cassis')
+    expect(receiveMethods(base)).not.toContain('cassis')
+    expect(receiveTarget('cassis', cassis)).toBeUndefined()
+    const link = 'cop://' + 'ab'.repeat(32) + '#amount=20000'
+    expect(shows('cassis', { ...cassis, cassis: link })).toEqual([link, link, 'cassis'])
+  })
+
   it('leads with Unified address for a named receiver, and with Any wallet once an amount is set', () => {
     expect(receiveMethods(base)).toEqual(['lnaddress', 'full', 'ark', 'btc', 'token'])
     expect(receiveMethods(withAmount)).toEqual(['full', 'lightning', 'ark', 'btc', 'token'])

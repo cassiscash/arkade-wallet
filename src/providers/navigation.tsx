@@ -6,7 +6,6 @@ import InitPassword from '../screens/Init/Password'
 import LoadingLogo from '../components/LoadingLogo'
 import NotesRedeem from '../screens/Wallet/Notes/Redeem'
 import CassisOrder from '../screens/Wallet/Cassis/Order'
-import CassisReceive from '../screens/Wallet/Cassis/Receive'
 import NotesForm from '../screens/Wallet/Notes/Form'
 import NotesSuccess from '../screens/Wallet/Notes/Success'
 import ReceiveQRCode from '../screens/Wallet/Receive/QrCode'
@@ -56,7 +55,6 @@ export enum Pages {
   AppDfx,
   AppIntent,
   CassisOrder,
-  CassisReceive,
   Init,
   InitRestore,
   InitPassword,
@@ -134,8 +132,6 @@ export const pageComponent = (page: Pages): JSX.Element => {
       return <AppIntentScreen />
     case Pages.CassisOrder:
       return <CassisOrder />
-    case Pages.CassisReceive:
-      return <CassisReceive />
     case Pages.Init:
       return <Init />
     case Pages.InitConnect:

@@ -3,6 +3,7 @@ import Button from '../../../components/Button'
 import Padded from '../../../components/Padded'
 import QrCode from '../../../components/QrCode'
 import { CassisContext } from '../../../providers/cassis'
+import HashIcon from '../../../icons/Hash'
 import { FlowContext, emptyRecvInfo } from '../../../providers/flow'
 import { NavigationContext, Pages } from '../../../providers/navigation'
 import { WalletContext } from '../../../providers/wallet'
@@ -117,7 +118,7 @@ export default function ReceiveQRCode() {
   const { assetBalances, assetMetadataCache, svcWallet, executorSettled, executorSettledCount } =
     useContext(WalletContext)
   const { utxoTxsAllowed, vtxoTxsAllowed } = useContext(LimitsContext)
-  const { available: cassisAvailable } = useContext(CassisContext)
+  const { available: cassisAvailable, receiveLink } = useContext(CassisContext)
   const { t } = useTranslation()
 
   const copyToClipboard = useCopyToClipboard()
@@ -259,6 +260,25 @@ export default function ReceiveQRCode() {
     method === 'token' ? tokenId : undefined,
   )
   const activeToken = tokenRails.rails.find((r) => r.id === tokenId)
+  // The Cassis link is made only once its format is picked: making it loads the Cassis bindings and brings
+  // up the wallet's payment portal. It carries the amount, when there is one.
+  const [cassisLink, setCassisLink] = useState<{ sats: number; link: string }>()
+  const [cassisFailed, setCassisFailed] = useState(false)
+  const cassisOffered = cassisAvailable && !isAssetReceive && addressesCurrent && !cassisFailed
+  useEffect(() => {
+    if (method !== 'cassis' || !cassisOffered || cassisLink?.sats === requestedSats) return
+    let cancelled = false
+    setCassisLink(undefined)
+    receiveLink(requestedSats || undefined)
+      .then((link) => !cancelled && setCassisLink({ sats: requestedSats, link }))
+      .catch((err) => {
+        consoleError(err, 'cassis: receive link')
+        if (!cancelled) setCassisFailed(true)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [method, cassisOffered, requestedSats, receiveLink])
   const inputs: ReceiveInputs = {
     ark: addressesCurrent ? arkAddress : '',
     btc: addressesCurrent ? btcAddress : '',
@@ -272,12 +292,18 @@ export default function ReceiveQRCode() {
       lnurlConfigured &&
       config.receiveViaTokens &&
       (satoshis ? tokenRails.rails : tokenRails.options).length > 0,
+    cassisOffered,
+    cassis: cassisLink?.sats === requestedSats ? cassisLink.link : undefined,
   }
   const methods = receiveMethods(inputs)
   // A method with nothing to put in the QR (its invoice failed, its token left the amount's bounds) shows Any wallet;
   // a token's quote error keeps the token, which says why.
   const holdsQr =
-    method === 'token' ? Boolean(activeToken) : generatingInvoice || Boolean(receiveTarget(method, inputs))
+    method === 'token'
+      ? Boolean(activeToken)
+      : method === 'cassis'
+        ? cassisOffered
+        : generatingInvoice || Boolean(receiveTarget(method, inputs))
   const shown: ReceiveMethod =
     methods.includes(method) && holdsQr ? method : methods[0] === 'lnaddress' ? 'lnaddress' : 'full'
   // The bare Arkade address would drop assetid= and have the payer send BTC, so the asset QR is always its link.
@@ -287,7 +313,7 @@ export default function ReceiveQRCode() {
       : undefined
     : receiveTarget(shown, inputs)
   const qrCodeValue = addressesCurrent ? (target?.qr ?? '') : ''
-  const generating = shown === 'token' ? tokenRails.quoting : generatingInvoice
+  const generating = shown === 'token' ? tokenRails.quoting : shown === 'cassis' ? !inputs.cassis : generatingInvoice
   const createBip21 = (): { ark: string; btc: string; bip21: string } => {
     const ark = vtxoTxsAllowed() ? ownAddresses?.displayAddr || '' : ''
     const btc = utxoTxsAllowed() ? ownAddresses?.boardingAddr || '' : ''
@@ -600,6 +626,11 @@ export default function ReceiveQRCode() {
       title: t('receive.bitcoinAddress'),
       subtitle: t('receive.bitcoinSub'),
     },
+    cassis: {
+      icon: <HashIcon />,
+      title: t('cassis.formatTitle'),
+      subtitle: t('cassis.formatSub'),
+    },
   }
   const formatRows: FormatRow[] = methods.flatMap((m, i) =>
     m === 'token' ? [] : [{ id: m, ...formatInfo[m], ...(i ? {} : { badge: t('receive.defaultFormat') }) }],
@@ -627,6 +658,7 @@ export default function ReceiveQRCode() {
         invoice: t('receive.lightningInvoice'),
         ark: t('receive.arkadeAddress'),
         btc: t('receive.bitcoinAddress'),
+        cassis: t('cassis.formatTitle'),
         token: activeToken
           ? t('receive.tokenDepositAddress', { token: `${activeToken.unit.code} (${activeToken.chain})` })
           : '',
@@ -640,6 +672,7 @@ export default function ReceiveQRCode() {
         lightning: satoshis ? t('receive.lnInvoiceHint') : t('receive.hintLnAddress'),
         ark: t('receive.arkadeSub'),
         btc: t('receive.bitcoinSub'),
+        cassis: t('cassis.receiveKeepOpen'),
         token: '',
       }[shown]
   // Only a registered asset gets an official logo: a self-reported ticker could claim any.
@@ -745,11 +778,15 @@ export default function ReceiveQRCode() {
                     </div>
                     <div role='status' aria-live='polite'>
                       <Text medium wrap>
-                        {shown === 'token' ? t('receive.gettingQuote') : t('receive.generatingInvoice')}
+                        {shown === 'token'
+                          ? t('receive.gettingQuote')
+                          : shown === 'cassis'
+                            ? t('cassis.makingLink')
+                            : t('receive.generatingInvoice')}
                       </Text>
                     </div>
                     <Text small color='neutral-500' wrap>
-                      {generating
+                      {generating && satoshis
                         ? t('receive.requestingAmount', { amount: prettyNumber(satoshis, 0), unit: unitLabel })
                         : '\u00a0'}
                     </Text>
@@ -870,9 +907,6 @@ export default function ReceiveQRCode() {
           <Button label={amountLabel} onClick={openAmountEntry} secondary />
           <Button label={t('receive.share')} onClick={handleShare} disabled={shareDisabled} />
         </FlexRow>
-        {cassisAvailable ? (
-          <Button label={t('cassis.receiveWithCassis')} onClick={() => navigate(Pages.CassisReceive)} variant='ghost' />
-        ) : null}
       </ButtonsOnBottom>
 
       {/* Amount bottom sheet */}

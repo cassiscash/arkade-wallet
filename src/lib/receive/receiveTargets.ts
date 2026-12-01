@@ -1,8 +1,8 @@
 import { encodeBitcoinLink } from '../bip21'
 
-export type ReceiveMethod = 'full' | 'lnaddress' | 'lightning' | 'ark' | 'btc' | 'token'
+export type ReceiveMethod = 'full' | 'lnaddress' | 'lightning' | 'ark' | 'btc' | 'token' | 'cassis'
 /** Names what Copy puts on the clipboard; the copy button's test id is `${kind}-address-copy`. */
-export type CopyKind = 'bip21' | 'lnaddress' | 'lnurl' | 'invoice' | 'ark' | 'btc' | 'token'
+export type CopyKind = 'bip21' | 'lnaddress' | 'lnurl' | 'invoice' | 'ark' | 'btc' | 'token' | 'cassis'
 export interface TokenQuoteInput {
   value: string
   destination: string
@@ -17,6 +17,10 @@ export interface ReceiveInputs {
   sats: number
   quote?: TokenQuoteInput
   tokensOffered: boolean
+  /** Whether the wallet can be paid over Cassis. */
+  cassisOffered?: boolean
+  /** The `cop://` link to the wallet's payment portal, once made: it carries `sats` when there is an amount. */
+  cassis?: string
 }
 export interface ReceiveTarget {
   qr: string
@@ -33,6 +37,7 @@ export function receiveMethods(i: ReceiveInputs): ReceiveMethod[] {
     i.ark ? 'ark' : undefined,
     i.btc ? 'btc' : undefined,
     i.tokensOffered ? 'token' : undefined,
+    i.cassisOffered ? 'cassis' : undefined,
   ].filter((m): m is ReceiveMethod => Boolean(m))
 }
 
@@ -61,5 +66,7 @@ export function receiveTarget(method: ReceiveMethod, i: ReceiveInputs): ReceiveT
       return i.btc ? target(sats ? encodeBitcoinLink({ address: i.btc, sats }) : i.btc, 'btc') : undefined
     case 'token':
       return i.quote ? target(i.quote.value, 'token', i.quote.destination) : undefined
+    case 'cassis':
+      return i.cassis ? target(i.cassis, 'cassis') : undefined
   }
 }

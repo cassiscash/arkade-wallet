@@ -20,10 +20,8 @@ import { RestArkProvider, RestIndexerProvider } from '@arkade-os/sdk'
 import { hex } from '@scure/base'
 import { AspContext } from './asp'
 import { WalletContext } from './wallet'
-import { FiatContext } from './fiat'
 import { consoleError } from '../lib/logs'
 import { extractError } from '../lib/error'
-import { Currencies } from '../lib/types'
 import { getStorageItem } from '../lib/storage'
 import { loadCassis, type CassisEndpoint, type CassisModule, type Invoice, type OrderStream } from '../lib/cassis/wasm'
 import { getCassisKeys, subscribeCassisKeys, type CassisKeys } from '../lib/cassis/keys'
@@ -43,7 +41,7 @@ import { RouteFinder, type PayRoute } from '../lib/cassis/routes'
 import { hasUnsettled, settleOnce } from '../lib/cassis/settle'
 import { CopSession } from '../lib/cassis/cop/session'
 import { formatCopUri, newSessionId, uriName, type CopUri } from '../lib/cassis/cop/uri'
-import { Portal, portalLink, type LinkTerms } from '../lib/cassis/portal'
+import { Portal, portalLink } from '../lib/cassis/portal'
 import {
   getRelays,
   merchants,
@@ -92,8 +90,8 @@ interface CassisContextProps {
     peer?: string
     copSession?: string
   }) => Promise<Invoice>
-  /** A link to the wallet's payment portal, asking for `terms`. */
-  receiveLink: (terms: LinkTerms) => Promise<string>
+  /** A link to the wallet's payment portal, for `amountSat` or for what the payer chooses. */
+  receiveLink: (amountSat?: number) => Promise<string>
 }
 
 const unavailable = async (): Promise<never> => {
@@ -146,7 +144,6 @@ const waitPaid = (hash: string, until: number): Promise<boolean> =>
 export const CassisProvider = ({ children }: { children: ReactNode }) => {
   const { aspInfo } = useContext(AspContext)
   const { svcWallet, initialized, reloadWallet } = useContext(WalletContext)
-  const { fromFiatAmount } = useContext(FiatContext)
   const keys = useCassisKeys()
   const [receiving, setReceiving] = useState(() => getStorageItem(RECEIVING_KEY, false, (v) => v === 'true'))
   // New functions every render: read through refs, or every effect below
@@ -154,8 +151,6 @@ export const CassisProvider = ({ children }: { children: ReactNode }) => {
   const reloadRef = useRef(reloadWallet)
   reloadRef.current = reloadWallet
   const reload = useCallback(() => reloadRef.current().catch(consoleError), [])
-  const fiatRef = useRef(fromFiatAmount)
-  fiatRef.current = fromFiatAmount
 
   const network = aspInfo.url ? networkIdForOperator(aspInfo.url) : undefined
   const operator = useMemo<ArkadeOperator | undefined>(
@@ -236,18 +231,8 @@ export const CassisProvider = ({ children }: { children: ReactNode }) => {
         const deps = await payeeDeps(payee)
         payee.serve(payeeHandler(deps), undefined)
         const portal = new Portal({
-          issueInvoice: async ({ amountSat, description, note, expiresInSecs }) =>
-            createInvoice(deps, {
-              amountMsat: amountSat * 1000,
-              expiresAt: unixNow() + expiresInSecs,
-              memo: description,
-              note,
-            }),
-          satsPerUnit: (currency: Currencies) => {
-            const sats = fiatRef.current(1, currency)
-            if (!(sats > 0) || !Number.isFinite(sats)) throw new Error(`no ${currency} price`)
-            return sats
-          },
+          issueInvoice: async ({ amountSat, expiresInSecs }) =>
+            createInvoice(deps, { amountMsat: amountSat * 1000, expiresAt: unixNow() + expiresInSecs }),
           waitPaid,
         })
         portalEndpoint.serve(undefined, (stream: OrderStream) => {
@@ -463,9 +448,9 @@ export const CassisProvider = ({ children }: { children: ReactNode }) => {
   )
 
   const receiveLink = useCallback(
-    async (terms: LinkTerms) => {
+    async (amountSat?: number) => {
       const { portal } = await receiverEndpoints()
-      return portalLink(portal.id, await portal.homeRelay(), terms)
+      return portalLink(portal.id, await portal.homeRelay(), amountSat)
     },
     [receiverEndpoints],
   )

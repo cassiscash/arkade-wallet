@@ -113,9 +113,6 @@ export default function Cassis() {
                 ? t('cassis.settingsIntro', { network: networkName(network) })
                 : t('cassis.unavailable')}
             </Text>
-            {available ? (
-              <Button label={t('cassis.receiveTitle')} onClick={() => navigate(Pages.CassisReceive)} secondary />
-            ) : null}
 
             <Section title={t('cassis.payments')}>
               {allPayments.length === 0 ? (
