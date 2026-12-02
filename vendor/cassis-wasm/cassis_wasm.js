@@ -21,18 +21,19 @@ export class CassisEndpoint {
         wasm.__wbg_cassisendpoint_free(ptr, 0);
     }
     /**
-     * Bind an endpoint. With a 32-byte `secret` it has that stable
-     * identity, else a fresh one. `accept` lists the ALPNs peers may
-     * open connections with (see [`hopAlpn`] and [`orderAlpn`]), served
-     * by [`CassisEndpoint::serve`]; without, the endpoint only dials.
-     * @param {Uint8Array | number[] | null} [secret]
+     * Bind an endpoint with the stable identity of the 32-byte
+     * `secret`: the receiver key, or the key for the peer it talks to,
+     * never an ephemeral one. `accept` lists the ALPNs peers may open
+     * connections with (see [`hopAlpn`] and [`orderAlpn`]), served by
+     * [`CassisEndpoint::serve`]; without, the endpoint only dials.
+     * @param {Uint8Array | number[]} secret
      * @param {string[] | null} [accept]
      * @returns {Promise<CassisEndpoint>}
      */
     static bind(secret, accept) {
         let ptr0, len0, ptr1, len1;
         try {
-            ptr0 = isLikeNone(secret) ? 0 : passArray8ToWasm0(secret, wasm.__wbindgen_malloc);
+            ptr0 = passArray8ToWasm0(secret, wasm.__wbindgen_malloc);
             len0 = WASM_VECTOR_LEN;
             ptr1 = isLikeNone(accept) ? 0 : passArrayJsValueToWasm0(accept, wasm.__wbindgen_malloc);
             len1 = WASM_VECTOR_LEN;
@@ -1326,7 +1327,7 @@ function __wbg_get_imports() {
             return ret;
         },
         __wbindgen_generic_0000000000000002: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 3102, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 2982, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
             const ret = makeMutClosure(arg0, arg1, wasm_bindgen_a64c80d5116b4125___convert__closures_____invoke___wasm_bindgen_a64c80d5116b4125___JsValue______true__1_);
             return ret;
         },
@@ -1341,12 +1342,12 @@ function __wbg_get_imports() {
             return ret;
         },
         __wbindgen_generic_0000000000000005: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("CloseEvent")], shim_idx: 3102, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("CloseEvent")], shim_idx: 2982, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
             const ret = makeMutClosure(arg0, arg1, wasm_bindgen_a64c80d5116b4125___convert__closures_____invoke___wasm_bindgen_a64c80d5116b4125___JsValue______true__1__46);
             return ret;
         },
         __wbindgen_generic_0000000000000006: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("Event")], shim_idx: 3234, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("Event")], shim_idx: 3101, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
             const ret = makeMutClosure(arg0, arg1, wasm_bindgen_a64c80d5116b4125___convert__closures_____invoke___web_sys_381c43703860c0e4___features__gen_Event__Event______true_);
             return ret;
         },
@@ -1356,7 +1357,7 @@ function __wbg_get_imports() {
             return ret;
         },
         __wbindgen_generic_0000000000000008: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("MessageEvent")], shim_idx: 3102, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("MessageEvent")], shim_idx: 2982, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
             const ret = makeMutClosure(arg0, arg1, wasm_bindgen_a64c80d5116b4125___convert__closures_____invoke___wasm_bindgen_a64c80d5116b4125___JsValue______true__1__49);
             return ret;
         },

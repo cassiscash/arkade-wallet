@@ -138,12 +138,13 @@ export class CassisEndpoint {
     free(): void;
     [Symbol.dispose](): void;
     /**
-     * Bind an endpoint. With a 32-byte `secret` it has that stable
-     * identity, else a fresh one. `accept` lists the ALPNs peers may
-     * open connections with (see [`hopAlpn`] and [`orderAlpn`]), served
-     * by [`CassisEndpoint::serve`]; without, the endpoint only dials.
+     * Bind an endpoint with the stable identity of the 32-byte
+     * `secret`: the receiver key, or the key for the peer it talks to,
+     * never an ephemeral one. `accept` lists the ALPNs peers may open
+     * connections with (see [`hopAlpn`] and [`orderAlpn`]), served by
+     * [`CassisEndpoint::serve`]; without, the endpoint only dials.
      */
-    static bind(secret?: Uint8Array | number[] | null, accept?: string[] | null): Promise<CassisEndpoint>;
+    static bind(secret: Uint8Array | number[], accept?: string[] | null): Promise<CassisEndpoint>;
     /**
      * Close the endpoint: connections drop and peers can no longer
      * reach it.
