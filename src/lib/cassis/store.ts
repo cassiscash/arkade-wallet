@@ -232,16 +232,35 @@ export const saveSnapshot = (session: string, snapshot: ResolvedTree[]) => {
  * The order flow the Arkade transaction `txid` was made in: the lock of a
  * payment, its refund, or the claim of a received one.
  */
-export const orderOfTransaction = (txid: string): OrderRecord | undefined => {
-  if (!txid) return undefined
-  const payment = payments
-    .list()
-    .find((record) =>
-      record.direction === 'sent'
-        ? record.fundingTxid === txid || Boolean(record.refundTxids?.includes(txid))
-        : record.claimTxid === txid,
-    )
-  return payment?.copSession ? orders.get(payment.copSession) : undefined
+export const orderOfTransaction = (txid: string): OrderRecord | undefined =>
+  txid ? ordersByTransaction().get(txid) : undefined
+
+let transactionIndex: { payments: string | null; orders: string | null; index: Map<string, OrderRecord> } | undefined
+
+const rawItem = (key: string): string | null => {
+  try {
+    return localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+
+/** Order flows by the transactions made in them; rebuilt only when the records change, as history rows ask per row. */
+const ordersByTransaction = (): Map<string, OrderRecord> => {
+  const raw = { payments: rawItem(PAYMENTS_KEY), orders: rawItem(ORDERS_KEY) }
+  if (transactionIndex?.payments === raw.payments && transactionIndex.orders === raw.orders) {
+    return transactionIndex.index
+  }
+  const flows = readMap<OrderRecord>(ORDERS_KEY)
+  const index = new Map<string, OrderRecord>()
+  for (const record of payments.list()) {
+    const order = record.copSession ? flows[record.copSession] : undefined
+    if (!order) continue
+    const txids = record.direction === 'sent' ? [record.fundingTxid, ...(record.refundTxids ?? [])] : [record.claimTxid]
+    for (const txid of txids) if (txid && !index.has(txid)) index.set(txid, order)
+  }
+  transactionIndex = { ...raw, index }
+  return index
 }
 
 /** The single-use flow already started from `uri`, which scanning it again goes back to. */

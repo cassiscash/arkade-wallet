@@ -11,7 +11,7 @@ import { WalletContext } from '../../../providers/wallet'
 import { BackupContext } from '../../../providers/backup'
 import { readContacts, recordSentRecent, saveContact, saveRecentAsContact, type Contact } from '../../../lib/contacts'
 import type { Tx } from '../../../lib/types'
-import { orders } from '../../../lib/cassis/store'
+import { orders, payments } from '../../../lib/cassis/store'
 import {
   mockConfigContextValue,
   mockFiatContextValue,
@@ -264,6 +264,50 @@ describe('Contacts', () => {
     expect(readContacts()).toEqual([{ address: shop, name: 'Luigi', icon, sendCount: 1, lastSentAt: 1000 }])
     fireEvent.click(screen.getByRole('button', { name: 'Contacts' }))
     expect(screen.queryByText('Suggested from your orders')).not.toBeInTheDocument()
+  })
+
+  it('shows the payments made in a Cassis merchant orders in its history', () => {
+    const shop = `cop://${'ab'.repeat(32)}`
+    orders.put('s1', {
+      session: 's1',
+      uri: shop,
+      name: 'Luigi',
+      singleUse: false,
+      createdAt: 1,
+      lastOpenedAt: 1,
+      paid: ['h1'],
+      issued: [],
+    })
+    payments.put('h1', {
+      direction: 'sent',
+      paymentHash: 'h1',
+      status: 'completed',
+      amountMsat: 1000,
+      createdAt: 1,
+      expiresAt: 2,
+      invoice: {} as never,
+      route: [],
+      failedHops: [],
+      copSession: 's1',
+      fundingTxid: 'lock',
+    })
+    saveContact(shop, 'Luigi')
+    const tx = {
+      amount: 1,
+      boardingTxid: '',
+      createdAt: 1,
+      explorable: undefined,
+      preconfirmed: false,
+      redeemTxid: 'lock',
+      roundTxid: '',
+      settled: true,
+      type: 'sent',
+    } as Tx
+    const { container } = renderPage({ txs: [tx] })
+    fireEvent.click(screen.getByRole('button', { name: 'Luigi' }))
+    expect(screen.queryByText('No payments recorded for this payee yet.')).not.toBeInTheDocument()
+    expect(container.querySelectorAll('.activity-row')).toHaveLength(1)
+    expect(screen.getByText('Sent to Luigi')).toBeInTheDocument()
   })
 
   it('dismisses a merchant suggestion', () => {

@@ -3,7 +3,7 @@ import { isValidLnUrl } from '@arkade-os/lnurl-client'
 import { isBTCAddress } from './address'
 import { decodeBip21 } from './bip21'
 import { formatCopUri, isCopUri, parseCopUri } from './cassis/cop/uri'
-import { orders } from './cassis/store'
+import { orderOfTransaction, orders } from './cassis/store'
 import { consoleError } from './logs'
 import { getStorageItem, setStorageItemSafely } from './storage'
 import type { SendInfo } from '../providers/flow'
@@ -322,6 +322,10 @@ export function recentForSend(send: Parameters<typeof sendDestination>[0]): Rece
 }
 
 export function contactAddressForActivity(tx: Tx): string | undefined {
+  // A transaction made in a Cassis order belongs to its merchant's `cop://` URI, never
+  // to the VHTLC it paid into; a single-use URI names no reusable payee.
+  const order = orderOfTransaction(tx.redeemTxid || tx.roundTxid || '')
+  if (order) return order.singleUse ? undefined : order.uri
   if (tx.type !== 'sent' || tx.lnSend || tx.assetSwap) return undefined
   if (tx.lnurl?.address) return tx.lnurl.address
   return tx.destination

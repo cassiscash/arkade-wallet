@@ -20,6 +20,7 @@ The wallet pays and receives [Cassis](https://github.com/cassiscash/cassis) invo
 - **Contacts**: a `cop://` URI can be saved as a contact, and sending to it opens the order. Once an order is paid,
   its merchant is suggested on the Contacts page with the name and icon of its metadata, unless its URI is
   `single_use`. A suggestion only shows inline (`data:`) icons; a saved contact also loads an `https:` one.
+  Transactions made in its orders (locks, refunds, claims) show in the contact's recent payments.
 
 It is the browser counterpart of [caskade](https://github.com/andunieee/caskade), and follows it closely.
 

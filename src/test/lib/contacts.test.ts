@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { orders, type OrderRecord } from '../../lib/cassis/store'
+import { orders, payments, type OrderRecord } from '../../lib/cassis/store'
 import {
+  contactAddressForActivity,
   contactDisplayName,
   contactSuggestions,
   dismissSuggestion,
@@ -206,6 +207,26 @@ describe('contacts', () => {
       // Moving the contact to another destination drops the icon.
       expect(saveContact(alice, 'Luigi', shop)).toBe(true)
       expect(readContacts()[0].icon).toBeUndefined()
+    })
+
+    it('matches transactions made in an order to its merchant, single-use ones to nobody', () => {
+      orders.put('s1', order({}))
+      orders.put('s2', order({ session: 's2', uri: `cop://${'cd'.repeat(32)}`, singleUse: true }))
+      const sent = {
+        amountMsat: 1000,
+        createdAt: 1,
+        expiresAt: 2,
+        direction: 'sent' as const,
+        status: 'completed' as const,
+      }
+      const paid = { ...sent, invoice: {} as never, route: [], failedHops: [] }
+      payments.put('h1', { ...paid, paymentHash: 'h1', copSession: 's1', fundingTxid: 'lock', refundTxids: ['refund'] })
+      payments.put('h2', { ...paid, paymentHash: 'h2', copSession: 's2', fundingTxid: 'once' })
+
+      expect(contactAddressForActivity({ ...baseTx, redeemTxid: 'lock', destination: ark })).toBe(shop)
+      expect(contactAddressForActivity({ ...baseTx, type: 'received', redeemTxid: 'refund' })).toBe(shop)
+      expect(contactAddressForActivity({ ...baseTx, redeemTxid: 'once', destination: ark })).toBeUndefined()
+      expect(contactAddressForActivity({ ...baseTx, redeemTxid: 'other', destination: ark })).toBe(ark)
     })
   })
 })

@@ -53,4 +53,17 @@ describe('cassis records', () => {
     expect(orderOfTransaction('other')).toBeUndefined()
     expect(orderOfTransaction('')).toBeUndefined()
   })
+
+  it('sees payments recorded after it was last asked', () => {
+    expect(orderOfTransaction('later')).toBeUndefined()
+    payments.put('h4', {
+      ...base,
+      direction: 'received',
+      paymentHash: 'h4',
+      status: 'completed',
+      claimTxid: 'later',
+      copSession: 's1',
+    })
+    expect(orderOfTransaction('later')?.session).toBe('s1')
+  })
 })

@@ -112,7 +112,8 @@ const TransactionLine = ({
   }
 
   const kind =
-    (contactName ? t('settings.contactSent', { name: contactName }) : undefined) ??
+    // A Cassis refund or claim matches its merchant too, but was not sent to it.
+    (contactName && tx.type === 'sent' ? t('settings.contactSent', { name: contactName }) : undefined) ??
     lnSwapKind ??
     lnurlLabel(tx, t) ??
     (swap
