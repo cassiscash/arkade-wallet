@@ -17,6 +17,9 @@ The wallet pays and receives [Cassis](https://github.com/cassiscash/cassis) invo
   portal sends the invoice for it as soon as a payer connects; without one, the payer gets a page with an amount
   field. Every flow is marked `single_use`, so a payer's wallet that scans the link again returns to its own flow,
   but any number of payers can use the same link. Payers on any network reach it over routers.
+- **Contacts**: a `cop://` URI can be saved as a contact, and sending to it opens the order. Once an order is paid,
+  its merchant is suggested on the Contacts page with the name and icon of its metadata, unless its URI is
+  `single_use`. A suggestion only shows inline (`data:`) icons; a saved contact also loads an `https:` one.
 
 It is the browser counterpart of [caskade](https://github.com/andunieee/caskade), and follows it closely.
 

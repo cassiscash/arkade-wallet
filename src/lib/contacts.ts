@@ -2,6 +2,8 @@ import { isValidArkAddress } from '@arkade-os/sdk'
 import { isValidLnUrl } from '@arkade-os/lnurl-client'
 import { isBTCAddress } from './address'
 import { decodeBip21 } from './bip21'
+import { formatCopUri, isCopUri, parseCopUri } from './cassis/cop/uri'
+import { orders } from './cassis/store'
 import { consoleError } from './logs'
 import { getStorageItem, setStorageItemSafely } from './storage'
 import type { SendInfo } from '../providers/flow'
@@ -10,6 +12,8 @@ import type { Tx } from './types'
 export interface Contact {
   address: string
   name?: string
+  /** A `data:image/` or `https:` URL, as a COP server's metadata gave it. */
+  icon?: string
   sendCount: number
   lastSentAt: number
 }
@@ -20,6 +24,11 @@ export type Recent = Omit<Contact, 'name'>
 const CONTACTS_KEY = 'contacts'
 const RECENTS_KEY = 'recents'
 const SPLIT_KEY = 'contacts.split.v1'
+const DISMISSED_KEY = 'contacts.dismissedSuggestions'
+
+/** Icons ride in the contacts backup: larger inline images are dropped. */
+const MAX_DATA_ICON_CHARS = 16 * 1024
+const MAX_URL_ICON_CHARS = 2048
 
 const readList = (key: string): Contact[] => {
   const stored = getStorageItem<unknown>(key, [], JSON.parse)
@@ -30,6 +39,7 @@ const readList = (key: string): Contact[] => {
         item &&
         typeof item.address === 'string' &&
         (item.name === undefined || typeof item.name === 'string') &&
+        (item.icon === undefined || typeof item.icon === 'string') &&
         Number.isFinite(item.sendCount) &&
         Number.isFinite(item.lastSentAt),
     )
@@ -45,8 +55,31 @@ const writeList = (key: string, list: Contact[]): boolean => {
   }
 }
 
+/** An icon worth keeping on a contact: an inline image, or an `https:` one. */
+export function contactIcon(icon: string | undefined): string | undefined {
+  if (!icon) return undefined
+  if (icon.startsWith('data:image/')) return icon.length <= MAX_DATA_ICON_CHARS ? icon : undefined
+  try {
+    return icon.length <= MAX_URL_ICON_CHARS && new URL(icon).protocol === 'https:' ? icon : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** The form a destination is saved under: `cop://` URIs as order records write them, so both match. */
+export function normalizeContactAddress(address: string): string {
+  const target = address.trim()
+  if (!isCopUri(target)) return target
+  try {
+    return formatCopUri(parseCopUri(target))
+  } catch {
+    return target
+  }
+}
+
 export function isReusableContact(address: string): boolean {
   try {
+    if (isCopUri(address)) return Boolean(parseCopUri(address))
     if (address.startsWith('bitcoin:')) {
       const { address: bitcoin, arkAddress, lnUrl, invoice } = decodeBip21(address)
       return Boolean(lnUrl || arkAddress || (bitcoin && !invoice))
@@ -143,12 +176,15 @@ export function readRecents(): Recent[] {
   return readList(RECENTS_KEY)
 }
 
-export function saveContact(address: string, name: string, previousAddress?: string): boolean {
-  const target = address.trim()
+export function saveContact(address: string, name: string, previousAddress?: string, icon?: string): boolean {
+  const target = normalizeContactAddress(address)
   if (!isReusableContact(target)) return false
   const contacts = readContacts()
   const previous = contacts.find((contact) => contact.address === previousAddress)
-  const seen = [...readRecents(), ...contacts].find((item) => item.address === target)
+  const suggested = contactSuggestions().find((item) => item.address === target)
+  const seen = [...readRecents(), ...contacts, ...(suggested ? [suggested] : [])].find(
+    (item) => item.address === target,
+  )
   const remaining = contacts.filter((contact) => ![target, previousAddress].includes(contact.address))
   const next = [
     ...remaining,
@@ -157,6 +193,8 @@ export function saveContact(address: string, name: string, previousAddress?: str
       address: target,
       // An unnamed contact still falls back to its address on screen.
       name: name.trim() || undefined,
+      // An icon belongs to its destination: moving the contact elsewhere drops it.
+      icon: contactIcon(icon) ?? (previous?.address === target ? previous.icon : undefined) ?? suggested?.icon,
       sendCount: previous?.sendCount ?? seen?.sendCount ?? 0,
       lastSentAt: previous?.lastSentAt ?? seen?.lastSentAt ?? 0,
     },
@@ -217,8 +255,55 @@ export function rememberSentDestination(
   return saveContact(address, tick.name)
 }
 
+export interface ContactSuggestion extends Recent {
+  name?: string
+}
+
+const readDismissed = (): string[] => {
+  const stored = getStorageItem<unknown>(DISMISSED_KEY, [], JSON.parse)
+  return Array.isArray(stored) ? stored.filter((item): item is string => typeof item === 'string') : []
+}
+
+/**
+ * Merchants paid in a Cassis order whose `cop://` URI starts new flows (not
+ * `single_use`), not saved nor dismissed yet: offered as contacts with the
+ * name and icon their metadata gave, newest first.
+ */
+export function contactSuggestions(): ContactSuggestion[] {
+  const saved = new Set(readList(CONTACTS_KEY).map((contact) => contact.address))
+  const dismissed = new Set(readDismissed())
+  const byUri = new Map<string, ContactSuggestion>()
+  const paidOrders = orders
+    .list()
+    .filter(
+      (order) => !order.singleUse && Array.isArray(order.paid) && order.paid.length && typeof order.uri === 'string',
+    )
+    .sort((a, b) => a.lastOpenedAt - b.lastOpenedAt)
+  for (const order of paidOrders) {
+    const address = normalizeContactAddress(order.uri)
+    if (saved.has(address) || dismissed.has(address) || !isReusableContact(address)) continue
+    const known = byUri.get(address)
+    byUri.set(address, {
+      address,
+      // The latest flow's metadata wins, as merchants may rename themselves.
+      name: order.name?.trim() || known?.name,
+      icon: contactIcon(order.icon) ?? known?.icon,
+      sendCount: (known?.sendCount ?? 0) + order.paid.length,
+      // Order times are unix seconds, contact times milliseconds.
+      lastSentAt: order.lastOpenedAt * 1000,
+    })
+  }
+  return [...byUri.values()].sort((a, b) => b.lastSentAt - a.lastSentAt)
+}
+
+export function dismissSuggestion(address: string): boolean {
+  const dismissed = [...new Set([...readDismissed(), address])]
+  setStorageItemSafely(DISMISSED_KEY, JSON.stringify(dismissed), 'Failed to dismiss contact suggestion')
+  return readDismissed().includes(address)
+}
+
 export function forgetContacts(): void {
-  for (const key of [CONTACTS_KEY, RECENTS_KEY, SPLIT_KEY]) {
+  for (const key of [CONTACTS_KEY, RECENTS_KEY, SPLIT_KEY, DISMISSED_KEY]) {
     try {
       localStorage.removeItem(key)
     } catch (err) {

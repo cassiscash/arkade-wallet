@@ -15,8 +15,11 @@ import UsersRound from '../../icons/UsersRound'
 import {
   contactAddressForActivity,
   contactDisplayName,
+  contactSuggestions,
+  dismissSuggestion,
   forgetContact,
   isReusableContact,
+  normalizeContactAddress,
   readContacts,
   readRecents,
   saveContact,
@@ -32,6 +35,37 @@ type EditorMode = 'new' | 'edit' | 'convert'
 
 const initialFor = (label: string): string => label.trim().charAt(0).toUpperCase() || '?'
 
+/** A saved contact's remote icon loads, as saving it was the user's choice; a suggestion shows inline ones only. */
+const ContactAvatar = ({
+  label,
+  icon,
+  row,
+  remote,
+}: {
+  label: string
+  icon?: string
+  row?: boolean
+  remote: boolean
+}) => {
+  const [broken, setBroken] = useState(false)
+  const shown = icon && !broken && (remote || icon.startsWith('data:image/')) ? icon : undefined
+  return (
+    <span className={row ? 'contact-avatar contact-avatar--row' : 'contact-avatar'} aria-hidden='true'>
+      {shown ? (
+        <img
+          className='contact-avatar-icon'
+          src={shown}
+          alt=''
+          referrerPolicy='no-referrer'
+          onError={() => setBroken(true)}
+        />
+      ) : (
+        initialFor(label)
+      )}
+    </span>
+  )
+}
+
 export default function Contacts() {
   const { backupContacts } = useContext(BackupContext)
   const { navigate } = useContext(NavigationContext)
@@ -41,11 +75,14 @@ export default function Contacts() {
   const copyAddress = useCopyToClipboard()
   const [contacts, setContacts] = useState(readContacts)
   const [recents, setRecents] = useState(readRecents)
+  const [suggestions, setSuggestions] = useState(contactSuggestions)
   const [selected, setSelected] = useState<string>()
   const [editing, setEditing] = useState(false)
   const [mode, setMode] = useState<EditorMode>('new')
   const [address, setAddress] = useState('')
   const [name, setName] = useState('')
+  // The icon a suggestion brings, kept only while the address stays the suggested one.
+  const [preset, setPreset] = useState<{ address: string; icon?: string }>()
   const [editTarget, setEditTarget] = useState<string>()
   const [error, setError] = useState('')
   const [deleting, setDeleting] = useState(false)
@@ -54,20 +91,23 @@ export default function Contacts() {
   const refresh = () => {
     setContacts(readContacts())
     setRecents(readRecents())
+    setSuggestions(contactSuggestions())
   }
 
   const closeEditor = () => {
     setEditing(false)
     setAddress('')
     setName('')
+    setPreset(undefined)
     setEditTarget(undefined)
     setError('')
   }
 
-  const openNew = (preset?: string) => {
-    setMode(preset ? 'convert' : 'new')
-    setAddress(preset ?? '')
-    setName('')
+  const openNew = (presetAddress?: string, presetName?: string, presetIcon?: string) => {
+    setMode(presetAddress ? 'convert' : 'new')
+    setAddress(presetAddress ?? '')
+    setName(presetName ?? '')
+    setPreset(presetAddress ? { address: presetAddress, icon: presetIcon } : undefined)
     setEditTarget(undefined)
     setError('')
     setEditing(true)
@@ -79,6 +119,7 @@ export default function Contacts() {
     setMode('edit')
     setAddress(item.address)
     setName(item.name ?? '')
+    setPreset(undefined)
     setEditTarget(item.address)
     setError('')
     setEditing(true)
@@ -94,12 +135,13 @@ export default function Contacts() {
 
   const save = () => {
     setError('')
-    const target = address.trim()
+    const target = normalizeContactAddress(address)
     if (!isReusableContact(target)) return setError(t('contacts.invalidAddress'))
     if (contacts.some((contact) => contact.address === target && contact.address !== editTarget)) {
       return setError(t('contacts.addressTaken'))
     }
-    if (!saveContact(target, name, editTarget)) return setError(t('contacts.saveFailed'))
+    const icon = preset && normalizeContactAddress(preset.address) === target ? preset.icon : undefined
+    if (!saveContact(target, name, editTarget, icon)) return setError(t('contacts.saveFailed'))
     backupContacts(readContacts()).catch((err) => consoleError(err, 'failed to backup contacts'))
     refresh()
     setSelected(target)
@@ -112,6 +154,12 @@ export default function Contacts() {
     refresh()
     setSelected(undefined)
     setDeleting(false)
+  }
+
+  const dismiss = (target: string) => {
+    if (!dismissSuggestion(target)) return setError(t('contacts.saveFailed'))
+    setError('')
+    refresh()
   }
 
   const send = () => {
@@ -149,9 +197,7 @@ export default function Contacts() {
                     <span className='settings-section-label'>{t('contacts.saved')}</span>
                   </div>
                   <div className='contact-identity'>
-                    <span className='contact-avatar' aria-hidden='true'>
-                      {initialFor(contactDisplayName(contact))}
-                    </span>
+                    <ContactAvatar label={contactDisplayName(contact)} icon={contact.icon} remote />
                     <div className='contact-identity-copy'>
                       <h2>{contactDisplayName(contact)}</h2>
                       <button
@@ -213,9 +259,7 @@ export default function Contacts() {
                           onClick={() => select(item.address)}
                         >
                           <span className='settings-row__main'>
-                            <span className='contact-avatar contact-avatar--row' aria-hidden='true'>
-                              {initialFor(contactDisplayName(item))}
-                            </span>
+                            <ContactAvatar label={contactDisplayName(item)} icon={item.icon} row remote />
                             <span className='contact-list-item-copy'>
                               <strong>{contactDisplayName(item)}</strong>
                               <small>{item.name?.trim() ? item.address : sendCountLabel(item.sendCount)}</small>
@@ -235,6 +279,41 @@ export default function Contacts() {
                     </div>
                   )}
                 </section>
+                {suggestions.length ? (
+                  <section className='settings-section'>
+                    <p className='settings-section-label'>{t('contacts.suggested')}</p>
+                    <ErrorMessage error={Boolean(error)} text={error} />
+                    <div className='contact-list settings-row-group'>
+                      {suggestions.map((item) => (
+                        <div key={item.address} className='settings-row contact-list-item contact-suggestion'>
+                          <button
+                            type='button'
+                            className='contact-suggestion-main'
+                            aria-label={t('contacts.convertName', { name: item.name || item.address })}
+                            onClick={() => openNew(item.address, item.name, item.icon)}
+                          >
+                            <span className='settings-row__main'>
+                              <ContactAvatar label={item.name || item.address} icon={item.icon} row remote={false} />
+                              <span className='contact-list-item-copy'>
+                                <strong>{item.name || item.address}</strong>
+                                <small>{item.name ? item.address : t('contacts.suggestedHint')}</small>
+                              </span>
+                            </span>
+                            <span className='contact-recent-action'>{t('contacts.convert')}</span>
+                          </button>
+                          <button
+                            type='button'
+                            className='contact-suggestion-dismiss'
+                            aria-label={t('contacts.dismissName', { name: item.name || item.address })}
+                            onClick={() => dismiss(item.address)}
+                          >
+                            {t('contacts.dismiss')}
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                ) : null}
                 <section className='settings-section'>
                   <p className='settings-section-label'>{t('contacts.recents')}</p>
                   {recents.length ? (
@@ -250,9 +329,12 @@ export default function Contacts() {
                             onClick={() => (saved ? select(item.address) : openNew(item.address))}
                           >
                             <span className='settings-row__main'>
-                              <span className='contact-avatar contact-avatar--row' aria-hidden='true'>
-                                {initialFor(saved ? contactDisplayName(saved) : item.address)}
-                              </span>
+                              <ContactAvatar
+                                label={saved ? contactDisplayName(saved) : item.address}
+                                icon={saved?.icon}
+                                row
+                                remote
+                              />
                               <span className='contact-list-item-copy'>
                                 <strong>{saved ? contactDisplayName(saved) : item.address}</strong>
                                 <small>{saved?.name?.trim() ? item.address : sendCountLabel(item.sendCount)}</small>

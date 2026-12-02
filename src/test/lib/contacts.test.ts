@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { orders, type OrderRecord } from '../../lib/cassis/store'
 import {
   contactDisplayName,
+  contactSuggestions,
+  dismissSuggestion,
+  isReusableContact,
   forgetContact,
   readContacts,
   readRecents,
@@ -154,5 +158,54 @@ describe('contacts', () => {
     expect(savableActivityAddress({ ...baseTx, destination: bitcoin })).toBe(bitcoin)
     expect(savableActivityAddress({ ...baseTx, destination: invoice })).toBeUndefined()
     expect(savableActivityAddress({ ...baseTx, type: 'received' as const })).toBeUndefined()
+  })
+
+  describe('cassis merchants', () => {
+    const shop = `cop://${'ab'.repeat(32)}#name=Shop`
+    const icon = 'data:image/png;base64,AAAA'
+    const order = (over: Partial<OrderRecord>): OrderRecord => ({
+      session: 's1',
+      uri: shop,
+      name: 'Luigi',
+      icon,
+      singleUse: false,
+      createdAt: 1,
+      lastOpenedAt: 10,
+      paid: ['h1'],
+      issued: [],
+      ...over,
+    })
+
+    it('saves a cop:// URI as a contact, in the form order records use', () => {
+      expect(isReusableContact(shop)).toBe(true)
+      expect(isReusableContact('cop://nothex')).toBe(false)
+      expect(saveContact(`  COP://${'AB'.repeat(32)}#name=Shop `, 'Shop')).toBe(true)
+      expect(readContacts()).toEqual([{ address: shop, name: 'Shop', sendCount: 0, lastSentAt: 0 }])
+    })
+
+    it('suggests paid merchants that start new flows, with their name and icon', () => {
+      orders.put('s1', order({}))
+      orders.put('s2', order({ session: 's2', lastOpenedAt: 20, paid: ['h2', 'h3'], icon: undefined }))
+      orders.put('s3', order({ session: 's3', uri: `cop://${'cd'.repeat(32)}`, singleUse: true }))
+      orders.put('s4', order({ session: 's4', uri: `cop://${'ef'.repeat(32)}`, paid: [] }))
+      orders.put('s5', order({ session: 's5', uri: `cop://${'12'.repeat(32)}`, icon: 'http://plain.example/i.png' }))
+
+      expect(contactSuggestions()).toEqual([
+        { address: shop, name: 'Luigi', icon, sendCount: 3, lastSentAt: 20_000 },
+        { address: `cop://${'12'.repeat(32)}`, name: 'Luigi', icon: undefined, sendCount: 1, lastSentAt: 10_000 },
+      ])
+
+      expect(dismissSuggestion(`cop://${'12'.repeat(32)}`)).toBe(true)
+      expect(contactSuggestions().map(({ address }) => address)).toEqual([shop])
+
+      // Saving it brings its icon and payments along, and ends the suggestion.
+      expect(saveContact(shop, 'Luigi')).toBe(true)
+      expect(readContacts()).toEqual([{ address: shop, name: 'Luigi', icon, sendCount: 3, lastSentAt: 20_000 }])
+      expect(contactSuggestions()).toEqual([])
+
+      // Moving the contact to another destination drops the icon.
+      expect(saveContact(alice, 'Luigi', shop)).toBe(true)
+      expect(readContacts()[0].icon).toBeUndefined()
+    })
   })
 })

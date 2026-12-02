@@ -11,6 +11,7 @@ import { WalletContext } from '../../../providers/wallet'
 import { BackupContext } from '../../../providers/backup'
 import { readContacts, recordSentRecent, saveContact, saveRecentAsContact, type Contact } from '../../../lib/contacts'
 import type { Tx } from '../../../lib/types'
+import { orders } from '../../../lib/cassis/store'
 import {
   mockConfigContextValue,
   mockFiatContextValue,
@@ -232,5 +233,52 @@ describe('Contacts', () => {
 
     fireEvent.click(container.querySelector('.activity-row')!)
     expect(navigate).toHaveBeenCalledWith(Pages.Transaction)
+  })
+
+  it('offers a paid Cassis merchant as a contact, prefilled, and saves it with its icon', () => {
+    const shop = `cop://${'ab'.repeat(32)}`
+    const icon = 'https://shop.example/icon.png'
+    orders.put('s1', {
+      session: 's1',
+      uri: shop,
+      name: 'Luigi',
+      icon,
+      singleUse: false,
+      createdAt: 1,
+      lastOpenedAt: 1,
+      paid: ['h1'],
+      issued: [],
+    })
+    const { container } = renderPage()
+
+    expect(screen.getByText('Suggested from your orders')).toBeInTheDocument()
+    // A suggestion never loads a remote icon.
+    expect(container.querySelector('img')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Save Luigi as contact' }))
+    expect(screen.getByLabelText('Name (optional)')).toHaveValue('Luigi')
+    expect(screen.getByLabelText('Address')).toHaveValue(shop)
+    fireEvent.click(screen.getByRole('button', { name: 'Save contact' }))
+
+    expect(screen.getByRole('heading', { name: 'Luigi' })).toBeInTheDocument()
+    expect(container.querySelector('.contact-avatar-icon')).toHaveAttribute('src', icon)
+    expect(readContacts()).toEqual([{ address: shop, name: 'Luigi', icon, sendCount: 1, lastSentAt: 1000 }])
+    fireEvent.click(screen.getByRole('button', { name: 'Contacts' }))
+    expect(screen.queryByText('Suggested from your orders')).not.toBeInTheDocument()
+  })
+
+  it('dismisses a merchant suggestion', () => {
+    orders.put('s1', {
+      session: 's1',
+      uri: `cop://${'ab'.repeat(32)}`,
+      name: 'Luigi',
+      singleUse: false,
+      createdAt: 1,
+      lastOpenedAt: 1,
+      paid: ['h1'],
+      issued: [],
+    })
+    renderPage()
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss Luigi' }))
+    expect(screen.queryByText('Suggested from your orders')).not.toBeInTheDocument()
   })
 })
