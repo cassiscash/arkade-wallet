@@ -2,7 +2,13 @@
 import { describe, expect, it, vi } from 'vitest'
 import { CopUriError, formatCopUri, isCopUri, newSessionId, parseCopUri } from '../../../lib/cassis/cop/uri'
 import { findOrderLink, looksLikeWebAddress, resolveOrder } from '../../../lib/cassis/cop/web'
-import { CopSession, SESSION_NOT_FOUND, helloFor, type CopEvent, type LineStream } from '../../../lib/cassis/cop/session'
+import {
+  CopSession,
+  SESSION_NOT_FOUND,
+  helloFor,
+  type CopEvent,
+  type LineStream,
+} from '../../../lib/cassis/cop/session'
 import { isCassisInput, isCassisInvoice } from '../../../lib/cassis/input'
 
 const ID = '5f1c9d0a27e4b6c38d2f71a09e4b5c6d8a3f2e1b0c9d8e7f6a5b4c3d2e1f0a9b'

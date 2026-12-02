@@ -153,7 +153,10 @@ describe('paying over cassis', () => {
 
   it('pays an invoice on another network through a router', async () => {
     // A payee on Liquid, as a Rust wallet issues it.
-    const { metadata, preimage } = issueTerms(new Uint8Array(32).fill(9), { amountMsat: 50_000, expiresAt: now() + 600 })
+    const { metadata, preimage } = issueTerms(new Uint8Array(32).fill(9), {
+      amountMsat: 50_000,
+      expiresAt: now() + 600,
+    })
     const liquidKey = hex.encode(secp256k1.getPublicKey(new Uint8Array(32).fill(8), true))
     const payeeId = cassis.endpointId(PAYEE_SECRET)
     const invoice = JSON.parse(
@@ -212,17 +215,25 @@ describe('paying over cassis', () => {
     const fund = vi.fn(async () => 'lock-tx')
     await payWithRoute(payerDeps(endpoint, fund), offer.invoice, route)
 
-    const kinds = requests.map(({ peer, request }) => `${peer === routerId ? 'router' : 'payee'}:${Object.keys(request)[0]}`)
+    const kinds = requests.map(
+      ({ peer, request }) => `${peer === routerId ? 'router' : 'payee'}:${Object.keys(request)[0]}`,
+    )
     expect(kinds.slice(0, 2).sort()).toEqual(['payee:PreparePayee', 'router:Prepare'])
     expect(kinds.slice(2)).toEqual(['router:Execute', 'payee:Commit', 'router:Settle'])
     // The first HTLC pays the router what the route costs, locked to the key it named.
     expect(fund).toHaveBeenCalledWith(expect.objectContaining({ amount: 52 }))
-    const execute = requests[2].request.Execute as { outgoing_target: unknown; incoming_descriptor: { Arkade: { target: string } } }
+    const execute = requests[2].request.Execute as {
+      outgoing_target: unknown
+      incoming_descriptor: { Arkade: { target: string } }
+    }
     expect(execute.incoming_descriptor.Arkade.target).toBe(ROUTER)
     expect(execute.outgoing_target).toEqual({ network: 'liquid', target: liquidKey })
     const commit = requests[3].request.Commit as { descriptor: unknown; network: string }
     expect(commit).toMatchObject({ network: 'liquid', descriptor: { Liquid: { lockup: 'x' } } })
-    expect(sentPayment(invoice.payment_hash)).toMatchObject({ status: 'completed', route: [{ node: ROUTER, to: 'liquid' }] })
+    expect(sentPayment(invoice.payment_hash)).toMatchObject({
+      status: 'completed',
+      route: [{ node: ROUTER, to: 'liquid' }],
+    })
   })
 
   it('reports the hop that refused PREPARE, and locks nothing', async () => {
@@ -263,7 +274,13 @@ describe('paying over cassis', () => {
 describe('receiving over cassis', () => {
   const prepare = (invoice: Invoice, fields: Record<string, unknown> = {}) =>
     JSON.stringify({
-      PreparePayee: { payment_hash: invoice.payment_hash, network: NETWORK, expiry: now() + 3_600, metadata: invoice.metadata, ...fields },
+      PreparePayee: {
+        payment_hash: invoice.payment_hash,
+        network: NETWORK,
+        expiry: now() + 3_600,
+        metadata: invoice.metadata,
+        ...fields,
+      },
     })
 
   it('expects only its own invoices, on its own network, with time to claim', async () => {

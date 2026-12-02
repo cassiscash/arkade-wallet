@@ -15,10 +15,10 @@ const isLocalCardInput = (obj: unknown): obj is LocalCardInput => {
   const input = obj as LocalCardInput | null
   return Boolean(
     input &&
-      typeof input.network === 'string' &&
-      typeof input.label === 'string' &&
-      typeof input.card === 'object' &&
-      validateCard(input.card).ok,
+    typeof input.network === 'string' &&
+    typeof input.label === 'string' &&
+    typeof input.card === 'object' &&
+    validateCard(input.card).ok,
   )
 }
 

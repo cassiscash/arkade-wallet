@@ -117,12 +117,10 @@ export default function Lnurl() {
       ? [{ address: rail.receiver.lightningAddress ?? null, lnurl: rail.receiver.lnurl }]
       : []
   const yours: TableData = [
-    ...listed.flatMap(
-      ({ address, lnurl }): TableData => [
-        ...(lnurl ? [['LNURL', lnurl] as [string, string]] : []),
-        ...(address ? [[t('settings.lightningAddress'), address] as [string, string]] : []),
-      ],
-    ),
+    ...listed.flatMap(({ address, lnurl }): TableData => [
+      ...(lnurl ? [['LNURL', lnurl] as [string, string]] : []),
+      ...(address ? [[t('settings.lightningAddress'), address] as [string, string]] : []),
+    ]),
     ...(server ? [[t('settings.lnurlServer'), server.domain] as [string, string]] : []),
   ]
   const named = Boolean(rail.receiver?.lightningAddress)

@@ -13,8 +13,7 @@ export const passkeyRpId = (hostname: string = window.location.hostname): string
  * as the existing biometrics unlock does.
  */
 export type PasskeyWallet = { mnemonic: string; passkeyId: string; passkeyRpId: string; passkeyName: string } & (
-  | { prf: true }
-  | { prf: false; password: string }
+  { prf: true } | { prf: false; password: string }
 )
 
 /** A new passkey whose first use failed. It may still do PRF, so a fallback wallet tied to it would let a login elsewhere open an empty one. */

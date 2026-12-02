@@ -258,14 +258,14 @@ export default function App() {
 
   const intentReady = Boolean(
     wallet.pubkey &&
-      authState === 'authenticated' &&
-      initialized &&
-      (dataReady || isConnectIntent) &&
-      !aspInfo.unreachable &&
-      !isIAB &&
-      !isSettingUpWallet &&
-      jsCapabilitiesChecked &&
-      isCapable,
+    authState === 'authenticated' &&
+    initialized &&
+    (dataReady || isConnectIntent) &&
+    !aspInfo.unreachable &&
+    !isIAB &&
+    !isSettingUpWallet &&
+    jsCapabilitiesChecked &&
+    isCapable,
   )
 
   // After the boot redirects above, so a connect or send link wins over "go home".

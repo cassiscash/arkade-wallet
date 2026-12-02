@@ -40,18 +40,12 @@ const MAX_REQUEST_LENGTH = 4_500
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
 
 export type AppIntentErrorCode =
-  | 'too-long'
-  | 'unknown-action'
-  | 'missing-callback'
-  | 'bad-callback'
-  | 'missing-request'
-  | 'bad-request'
+  'too-long' | 'unknown-action' | 'missing-callback' | 'bad-callback' | 'missing-request' | 'bad-request'
 
 export type AppIntent = { action: 'connect'; callback: string } | { action: 'send'; request: string; callback?: string }
 
 export type AppIntentParse =
-  | { ok: true; intent: AppIntent }
-  | { ok: false; error: AppIntentErrorCode; callback?: string }
+  { ok: true; intent: AppIntent } | { ok: false; error: AppIntentErrorCode; callback?: string }
 
 /** In-memory flow value. `started` is not part of the URL. */
 export type AppIntentState =

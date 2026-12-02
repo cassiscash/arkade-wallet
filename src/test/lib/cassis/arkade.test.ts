@@ -67,9 +67,9 @@ describe('cassis arkade VHTLCs', () => {
     expect(() => checkTimelocks({ unilateralExitDelay: 512n }, unfair)).toThrow(/after the receiver/)
 
     // Block-based CSVs: the type flag is missing.
-    expect(() => vhtlcScript({ serverPubkey: SERVER }, PAYMENT_HASH, { ...descriptor, unilateral_claim_delay: 144 })).toThrow(
-      HtlcError,
-    )
+    expect(() =>
+      vhtlcScript({ serverPubkey: SERVER }, PAYMENT_HASH, { ...descriptor, unilateral_claim_delay: 144 }),
+    ).toThrow(HtlcError)
     expect(() => outgoingDescriptor({ unilateralExitDelay: 512n }, SENDER, 840_000, RECEIVER)).toThrow(/unix timestamp/)
   })
 
