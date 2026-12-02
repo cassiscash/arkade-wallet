@@ -86,6 +86,25 @@ docker build \
   -t arkade-wallet .
 ```
 
+## Deployments
+
+Two Cloudflare Pages projects are built from this repository by
+`.github/workflows/cloudflare-pages.yml` on every push to `master`:
+
+| Project                   | URL                            | Backend                           |
+| ------------------------- | ------------------------------ | --------------------------------- |
+| `arkade-cassis`           | https://arkade.cassis.cash     | `https://arkade.computer`         |
+| `arkade-mutinynet-cassis` | https://arkade.mutinynet.cassis.cash | `https://mutinynet.arkade.sh` |
+
+Both are direct uploads of `dist/`, built with `pnpm build` and a per-project
+`VITE_ARK_SERVER`, so the ASP is pinned at build time rather than inferred from
+`window.location.hostname` (only `pages.dev`/`localhost` auto-select mutinynet).
+
+GitHub Pages is not used: a repository gets a single Pages site and a single
+custom domain, so it cannot serve two networks side by side. CI authenticates
+with the `CLOUDFLARE_API_TOKEN` (Pages: Edit) and `CLOUDFLARE_ACCOUNT_ID`
+repository secrets.
+
 ## Content Security Policy
 
 The policy is served by nginx (`nginx-security-headers.conf`) for Docker and by `public/_headers` for Cloudflare
