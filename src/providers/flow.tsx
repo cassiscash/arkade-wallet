@@ -27,6 +27,8 @@ export interface NoteInfo {
 export interface OrderInfo {
   input: string
   session?: string
+  /** Opened from another screen, which leaving the order goes back to. */
+  back?: boolean
 }
 
 export interface DeepLinkInfo {

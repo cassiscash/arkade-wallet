@@ -53,11 +53,15 @@ import {
   AlertDialogTitle,
 } from '../../components/ui/alert-dialog'
 import { BackupContext } from '@/providers/backup'
+import { NavigationContext, Pages } from '../../providers/navigation'
+import { orderOfTransaction } from '../../lib/cassis/store'
+import ArrowIcon from '../../icons/Arrow'
 
 export default function Transaction() {
   const { backupContacts } = useContext(BackupContext)
   const { utxoTxsAllowed, vtxoTxsAllowed } = useContext(LimitsContext)
-  const { txInfo } = useContext(FlowContext)
+  const { txInfo, setOrderInfo } = useContext(FlowContext)
+  const { navigate } = useContext(NavigationContext)
   const { cancelSwap, recoverSwap, swaps } = useContext(SwapsContext)
   const { aspInfo, calcBestMarketHour } = useContext(AspContext)
   const { assetMetadataCache, isVerifiedAsset, settlePreconfirmed, vtxos, vtxoManager, wallet, svcWallet } =
@@ -387,6 +391,15 @@ export default function Transaction() {
   // Kept as an element, not an inline component: a new `<Body />` type on each
   // render would remount the whole subtree and make the save-contact sheet
   // close and reopen on every keystroke.
+  // The Cassis order this transaction paid or was paid in, to reopen it.
+  const cassisOrder = orderOfTransaction(tx.redeemTxid || tx.roundTxid || '')
+  const openCassisOrder = () => {
+    if (!cassisOrder) return
+    hapticTap()
+    setOrderInfo({ input: cassisOrder.uri, session: cassisOrder.session, back: true })
+    navigate(Pages.CassisOrder)
+  }
+
   const body = (
     <>
       <Content>
@@ -429,6 +442,21 @@ export default function Transaction() {
             ) : null}
             {amountDisplay ? <TransactionAmountSummary amount={amountDisplay} label={summaryLabel} /> : null}
             <Details details={details} variant='receipt' />
+            {cassisOrder ? (
+              <div className='settings-row-group'>
+                <button type='button' className='settings-row' onClick={openCassisOrder}>
+                  <span className='settings-row__main'>
+                    <span className='settings-row__label'>{t('cassis.orderLink')}</span>
+                  </span>
+                  <span className='settings-row__side'>
+                    <span>{cassisOrder.name ?? t('cassis.merchant')}</span>
+                    <span className='settings-row__chevron' aria-hidden='true'>
+                      <ArrowIcon />
+                    </span>
+                  </span>
+                </button>
+              </div>
+            ) : null}
           </FlexCol>
         </Padded>
       </Content>

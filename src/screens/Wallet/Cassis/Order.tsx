@@ -51,7 +51,7 @@ type OfferState =
 
 export default function CassisOrder() {
   const { orderInfo, setOrderInfo } = useContext(FlowContext)
-  const { navigate } = useContext(NavigationContext)
+  const { goBack, navigate } = useContext(NavigationContext)
   const { available, openOrder, readOffer, invoiceForOffer } = useContext(CassisContext)
   const { t } = useTranslation()
 
@@ -175,7 +175,8 @@ export default function CassisOrder() {
     if (session && tree.length > 0) saveSnapshot(session.session, tree)
     session?.close()
     setOrderInfo(undefined)
-    navigate(Pages.Wallet)
+    if (orderInfo?.back) goBack()
+    else navigate(Pages.Wallet)
   }
 
   const handleAcceptOffer = async () => {

@@ -228,6 +228,22 @@ export const saveSnapshot = (session: string, snapshot: ResolvedTree[]) => {
   }))
 }
 
+/**
+ * The order flow the Arkade transaction `txid` was made in: the lock of a
+ * payment, its refund, or the claim of a received one.
+ */
+export const orderOfTransaction = (txid: string): OrderRecord | undefined => {
+  if (!txid) return undefined
+  const payment = payments
+    .list()
+    .find((record) =>
+      record.direction === 'sent'
+        ? record.fundingTxid === txid || Boolean(record.refundTxids?.includes(txid))
+        : record.claimTxid === txid,
+    )
+  return payment?.copSession ? orders.get(payment.copSession) : undefined
+}
+
 /** The single-use flow already started from `uri`, which scanning it again goes back to. */
 export const singleUseOrderFor = (uri: string): OrderRecord | undefined =>
   orders.list().find((record) => record.singleUse && record.uri === uri)

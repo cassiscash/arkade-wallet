@@ -37,7 +37,7 @@ It is the browser counterpart of [caskade](https://github.com/andunieee/caskade)
 | `src/lib/cassis/store.ts`         | Payments, order flows (with their last screen), merchants, routing relays.                                                                              |
 | `src/providers/cassis.tsx`        | Wiring: endpoints, settlement loop, retries around failing hops.                                                                                        |
 | `src/screens/Wallet/Cassis/`      | Order screen (`Hyper` draws the hypereffect page), payment sheet.                                                                                       |
-| `src/screens/Settings/Cassis.tsx` | Payments, orders to reopen, merchants, routing relays.                                                                                                  |
+| `src/screens/Settings/Cassis.tsx` | The nostr relays routes are read from.                                                                                                                  |
 
 ## Why a wallet-side wasm crate
 
@@ -77,6 +77,8 @@ receiver (payee) key is the wallet's own x-only key, so refunds and claims land 
 - The payment screen shows amount, payee and expiry from the invoice alone. Order pages render inside a frame,
   never with the wallet's main button style; remote images stay off until the payer turns them on; links a page
   asks to open need confirming. `.onion` relays are refused: the browser cannot reach them through Tor.
+- A transaction made in an order (a payment's lock or refund, or a claim) links to that order from the transaction
+  page, which reopens it with its saved `session`.
 - Order `session`s carry 128 bits of randomness and live in localStorage, which a wallet reset clears. A
   `single_use` URI scanned again resumes its flow (`force_resume`); a server that forgot it answers
   `session_not_found`, and the wallet still shows the last screen it saved.
