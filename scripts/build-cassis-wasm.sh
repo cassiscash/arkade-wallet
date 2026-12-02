@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Rebuild vendor/cassis-wasm from the cassis-wasm crate (the iroh transport,
 # wire types and route finding the Cassis payer, payee and Order Protocol code
-# use), on cassis-core v0.7.0.
+# use), on the cassis-core revision its Cargo.toml names.
 #
 # Needs the wasm32-unknown-unknown rust target, clang with a wasm32 backend
 # (secp256k1-sys compiles C) and a wasm-bindgen CLI matching the crate's pinned
@@ -32,7 +32,7 @@ if command -v wasm-opt >/dev/null; then
 fi
 {
   git -C "$root" rev-parse HEAD
-  sed -n 's/^cassis-core = .*tag = "\([^"]*\)".*/cassis-core \1/p' "$crate/Cargo.toml"
+  sed -n 's/^cassis-core = .*\(tag\|rev\) = "\([^"]*\)".*/cassis-core \2/p' "$crate/Cargo.toml"
   if ! git -C "$root" diff --quiet HEAD -- cassis-wasm; then echo "dirty"; fi
 } > "$out/SOURCE"
 echo "built $out"

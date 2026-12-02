@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { base64, hex } from '@scure/base'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { decodeTerms, encodeTerms, issueTerms, openTerms, preimageOf } from '../../../lib/cassis/invoice'
-import { keysFromSeed, seedFromMnemonic, seedFromPrivateKey } from '../../../lib/cassis/keys'
+import { keysFromSeed, peerKey, seedFromMnemonic, seedFromPrivateKey } from '../../../lib/cassis/keys'
 import { isOperatorNetwork, networkIdForOperator, networkName, operatorUrlOf } from '../../../lib/cassis/network'
 
 const SECRET = new Uint8Array(32).fill(7)
@@ -69,13 +69,20 @@ describe('stateless invoices', () => {
 describe('cassis keys', () => {
   const MNEMONIC = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'
 
-  it('derives the endpoint secrets cassis-core derives from the same words', () => {
+  // The same vectors as cassis-core's `keys.rs`.
+  it('derives the receiver key cassis-core derives from the same words', () => {
     const keys = keysFromSeed(seedFromMnemonic(MNEMONIC))
-    // HMAC-SHA512(seed, "cassis/iroh") and "cassis/order", truncated to 32 bytes.
-    expect(keys.iroh).toHaveLength(32)
-    expect(keys.order).toHaveLength(32)
-    expect(hex.encode(keys.iroh)).not.toBe(hex.encode(keys.order))
-    expect(keysFromSeed(seedFromMnemonic(MNEMONIC))).toEqual(keys)
+    expect(hex.encode(keys.iroh)).toBe('b2deb92355de577029df4611dcc56631dc216465189ad3f2155cbbb919b95d0c')
+  })
+
+  it('derives one stable key per peer, as cassis-core does', () => {
+    const keys = keysFromSeed(seedFromMnemonic(MNEMONIC))
+    // The peer whose secret is 32 bytes of 0x11.
+    const peer = 'd04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737'
+    expect(hex.encode(peerKey(keys, peer))).toBe('a123203941ab826af9de83ce97132d175c9707bd51b73310e36faec92e854a27')
+    expect(hex.encode(peerKey(keys, ` ${peer.toUpperCase()} `))).toBe(hex.encode(peerKey(keys, peer)))
+    expect(hex.encode(peerKey(keys, 'cd'.repeat(32)))).not.toBe(hex.encode(peerKey(keys, peer)))
+    expect(() => peerKey(keys, 'abcd')).toThrow()
   })
 
   it('derives distinct secrets from a bare private key', () => {

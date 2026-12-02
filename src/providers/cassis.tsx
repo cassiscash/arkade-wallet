@@ -3,17 +3,16 @@
  *
  * Owns nothing but the wiring: the iroh endpoints (from the lazily loaded
  * wasm bindings), what the payer, payee and portal need, and the settlement
- * loop. Three endpoints, never one:
+ * loop. Endpoints with stable keys (see `lib/cassis/keys`):
  *
- * - an ephemeral client endpoint, new on every unlock, that order flows and
- *   payment requests go out from, so merchants and routers cannot link a
- *   wallet's payments;
- * - the payee endpoint, whose key invoices name and which answers
- *   PREPARE_PAYEE and COMMIT;
- * - the payment portal's endpoint, which serves the wallet's `cop://` links.
+ * - the receiver endpoint names every invoice of the wallet and answers
+ *   PREPARE_PAYEE and COMMIT for them, and serves its `cop://` links;
+ * - one endpoint per peer the wallet talks to, routers and order servers
+ *   alike, which only dials. Each peer sees its own key, the same every
+ *   time. There are no ephemeral keys.
  *
- * The last two have stable keys (see `lib/cassis/keys`) and come up once the
- * wallet has asked to be paid over Cassis, in one tab at a time (a Web Lock).
+ * They come up once first needed, in one tab at a time (a Web Lock): relays
+ * reach a key in one place only.
  */
 import { ReactNode, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { RestArkProvider, RestIndexerProvider } from '@arkade-os/sdk'
@@ -24,7 +23,7 @@ import { consoleError } from '../lib/logs'
 import { extractError } from '../lib/error'
 import { getStorageItem } from '../lib/storage'
 import { loadCassis, type CassisEndpoint, type CassisModule, type Invoice, type OrderStream } from '../lib/cassis/wasm'
-import { getCassisKeys, subscribeCassisKeys, type CassisKeys } from '../lib/cassis/keys'
+import { getCassisKeys, peerKey, subscribeCassisKeys, type CassisKeys } from '../lib/cassis/keys'
 import { networkIdForOperator } from '../lib/cassis/network'
 import { operatorFromInfo, type ArkadeOperator } from '../lib/cassis/arkade'
 import {
@@ -54,9 +53,15 @@ import {
 } from '../lib/cassis/store'
 
 const SETTLE_INTERVAL_MS = 30_000
-const RECEIVER_LOCK = 'arkade-cassis-receiver'
-/** Set once the wallet asked to be paid over Cassis: its endpoints come up on every unlock after that. */
+const ENDPOINT_LOCK = 'arkade-cassis-endpoint'
+/** Set once the wallet asked to be paid over Cassis: its endpoint comes up on every unlock after that. */
 const RECEIVING_KEY = 'cassis_receiving'
+interface Endpoints {
+  receiver: CassisEndpoint
+  /** The endpoint the wallet talks to `peer` (an iroh id) from. */
+  peer: (peer: string) => Promise<CassisEndpoint>
+}
+
 /** Routes a payment tries when PREPARE fails at a hop, as `pay_retrying` does. */
 const MAX_ROUTES = 3
 
@@ -159,15 +164,10 @@ export const CassisProvider = ({ children }: { children: ReactNode }) => {
   )
   const available = Boolean(initialized && svcWallet && keys && operator && network)
 
-  const clientEndpoint = useRef<Promise<CassisEndpoint> | undefined>(undefined)
-  /** The payee endpoint and portal endpoint, once up in this tab. */
-  const receiver = useRef<
-    | {
-        promise: Promise<{ payee: CassisEndpoint; portal: CassisEndpoint }>
-        resolve: (e: { payee: CassisEndpoint; portal: CassisEndpoint }) => void
-      }
-    | undefined
-  >(undefined)
+  /** Asked for this session, to pay or order, without receiving yet. */
+  const [wanted, setWanted] = useState(false)
+  /** The endpoints, once up in this tab. */
+  const endpointsRef = useRef<{ promise: Promise<Endpoints>; resolve: (e: Endpoints) => void } | undefined>(undefined)
 
   const base = useCallback(async () => {
     if (!available || !svcWallet || !keys || !operator || !network) throw new Error('unlock the wallet first')
@@ -186,14 +186,6 @@ export const CassisProvider = ({ children }: { children: ReactNode }) => {
       ownAddress: () => svcWallet.getAddress(),
     }
   }, [available, svcWallet, keys, operator, network])
-
-  const client = useCallback(async (cassis: CassisModule) => {
-    clientEndpoint.current ??= cassis.CassisEndpoint.bind(undefined, undefined).catch((err) => {
-      clientEndpoint.current = undefined
-      throw err
-    })
-    return clientEndpoint.current
-  }, [])
 
   const payeeDeps = useCallback(
     async (endpoint: PayeeDeps['endpoint']): Promise<PayeeDeps> => {
@@ -215,68 +207,99 @@ export const CassisProvider = ({ children }: { children: ReactNode }) => {
     [base, reload],
   )
 
-  // The payee and portal endpoints: once asked for, in one tab only.
+  // The endpoints: once asked for, in one tab only. Starting to receive while
+  // they are up for an order must not rebind them, or the order would drop.
+  const up = receiving || wanted
   useEffect(() => {
-    if (!available || !keys || !receiving) return
+    if (!available || !keys || !up) return
     const controller = new AbortController()
-    let resolve!: (endpoints: { payee: CassisEndpoint; portal: CassisEndpoint }) => void
-    const promise = new Promise<{ payee: CassisEndpoint; portal: CassisEndpoint }>((r) => (resolve = r))
-    receiver.current = { promise, resolve }
+    let resolve!: (endpoints: Endpoints) => void
+    const promise = new Promise<Endpoints>((r) => (resolve = r))
+    endpointsRef.current = { promise, resolve }
 
     const serve = async () => {
       const cassis = await loadCassis()
-      const payee = await cassis.CassisEndpoint.bind(keys.iroh, [cassis.hopAlpn()])
-      const portalEndpoint = await cassis.CassisEndpoint.bind(keys.order, [cassis.orderAlpn()])
+      const endpoint = await cassis.CassisEndpoint.bind(keys.iroh, [cassis.hopAlpn(), cassis.orderAlpn()])
+      const peers = new Map<string, Promise<CassisEndpoint>>()
+      const peer = (id: string) => {
+        id = id.trim().toLowerCase()
+        let bound = peers.get(id)
+        if (!bound) {
+          bound = (async () => {
+            // Only dials: what the wallet is paid stays on the receiver endpoint.
+            const peerEndpoint = await cassis.CassisEndpoint.bind(peerKey(keys, id), undefined)
+            if (controller.signal.aborted) {
+              await peerEndpoint.close()
+              throw new Error('Cassis stopped')
+            }
+            return peerEndpoint
+          })()
+          bound.catch(() => peers.delete(id))
+          peers.set(id, bound)
+        }
+        return bound
+      }
       try {
-        const deps = await payeeDeps(payee)
-        payee.serve(payeeHandler(deps), undefined)
+        const deps = await payeeDeps(endpoint)
         const portal = new Portal({
           issueInvoice: async ({ amountSat, expiresInSecs }) =>
             createInvoice(deps, { amountMsat: amountSat * 1000, expiresAt: unixNow() + expiresInSecs }),
           waitPaid,
         })
-        portalEndpoint.serve(undefined, (stream: OrderStream) => {
+        endpoint.serve(payeeHandler(deps), (stream: OrderStream) => {
           portal.serve(lineStream(stream)).catch((err) => consoleError(extractError(err), 'cassis: portal flow'))
         })
-        resolve({ payee, portal: portalEndpoint })
+        resolve({ receiver: endpoint, peer })
         if (!controller.signal.aborted) {
           await new Promise<void>((done) => controller.signal.addEventListener('abort', () => done(), { once: true }))
         }
       } finally {
-        await Promise.all([payee.close(), portalEndpoint.close()])
+        const closing = [...peers.values()].map((bound) => bound.then((e) => e.close()).catch(() => {}))
+        await Promise.all([endpoint.close(), ...closing])
       }
     }
-    const run = () => serve().catch((err) => consoleError(extractError(err), 'cassis: receiver endpoints failed'))
+    const run = () => serve().catch((err) => consoleError(extractError(err), 'cassis: endpoint failed'))
     if (navigator.locks) {
-      navigator.locks.request(RECEIVER_LOCK, { signal: controller.signal }, run).catch((err) => {
-        if ((err as Error)?.name !== 'AbortError') consoleError(extractError(err), 'cassis: receiver lock')
+      navigator.locks.request(ENDPOINT_LOCK, { signal: controller.signal }, run).catch((err) => {
+        if ((err as Error)?.name !== 'AbortError') consoleError(extractError(err), 'cassis: endpoint lock')
       })
     } else {
       run()
     }
     return () => {
       controller.abort()
-      receiver.current = undefined
+      endpointsRef.current = undefined
     }
-  }, [available, keys, receiving, payeeDeps])
+  }, [available, keys, up, payeeDeps])
 
-  const receiverEndpoints = useCallback(async () => {
-    if (!receiving) {
-      localStorage.setItem(RECEIVING_KEY, 'true')
-      setReceiving(true)
-    }
-    // The effect above brings the endpoints up; wait for them (or another tab's lock).
-    const deadline = Date.now() + 30_000
-    while (!receiver.current && Date.now() < deadline) await new Promise((r) => setTimeout(r, 50))
-    const pending = receiver.current
-    if (!pending) throw new Error('the Cassis endpoints did not start')
-    return Promise.race([
-      pending.promise,
-      new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error('another tab is receiving Cassis payments; close it and retry')), 30_000),
-      ),
-    ])
-  }, [receiving])
+  /** The endpoints; `receive` also keeps them up on every unlock after this one. */
+  const endpoints = useCallback(
+    async (receive = false) => {
+      if (receive && !receiving) {
+        localStorage.setItem(RECEIVING_KEY, 'true')
+        setReceiving(true)
+      }
+      if (!receiving) setWanted(true)
+      // The effect above brings the endpoints up; wait for them (or another tab's lock).
+      const deadline = Date.now() + 30_000
+      while (!endpointsRef.current && Date.now() < deadline) await new Promise((r) => setTimeout(r, 50))
+      const pending = endpointsRef.current
+      if (!pending) throw new Error('the Cassis endpoint did not start')
+      return Promise.race([
+        pending.promise,
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error('another tab is using Cassis; close it and retry')), 30_000),
+        ),
+      ])
+    },
+    [receiving],
+  )
+
+  /** Sends each `cassis-hop` request from the endpoint for the peer it goes to. */
+  const peerRequests = useCallback(async (): Promise<PayerDeps['endpoint']> => {
+    const { peer } = await endpoints()
+    return { hopRequest: async (id, relay, request) => (await peer(id)).hopRequest(id, relay, request) }
+  }, [endpoints])
 
   // Settlement: refund what nobody claimed, learn what they did.
   useEffect(() => {
@@ -300,18 +323,10 @@ export const CassisProvider = ({ children }: { children: ReactNode }) => {
     return () => clearInterval(interval)
   }, [available, base, reload])
 
-  // A new client endpoint per unlock: nothing links one session's payments to the next.
-  useEffect(() => {
-    if (available) return
-    clientEndpoint.current?.then((endpoint) => endpoint.close()).catch(() => {})
-    clientEndpoint.current = undefined
-  }, [available])
-
   const openOrder = useCallback(
     async (uri: CopUri, session?: string): Promise<OpenedOrder> => {
       if (!available) throw new Error('unlock the wallet first')
-      const cassis = await loadCassis()
-      const endpoint = await client(cassis)
+      const opener = await (await endpoints()).peer(uri.endpoint)
       const now = unixNow()
       const resume = Boolean(session)
       const id = session ?? newSessionId()
@@ -329,7 +344,7 @@ export const CassisProvider = ({ children }: { children: ReactNode }) => {
         issued: known?.issued ?? [],
         snapshot: known?.snapshot,
       }
-      const stream = await endpoint.openOrder(uri.endpoint, uri.relay)
+      const stream = await opener.openOrder(uri.endpoint, uri.relay)
       rememberOrder(record)
       const opened = new CopSession(lineStream(stream), uri, id, resume)
       // What the server says of itself, once it does, and whenever that changes.
@@ -355,7 +370,7 @@ export const CassisProvider = ({ children }: { children: ReactNode }) => {
       void opened.run()
       return { session: opened, record }
     },
-    [available, client],
+    [available, endpoints],
   )
 
   const readOfferFn = useCallback(
@@ -382,7 +397,7 @@ export const CassisProvider = ({ children }: { children: ReactNode }) => {
       const b = await base()
       const deps: PayerDeps = {
         cassis: b.cassis,
-        endpoint: await client(b.cassis),
+        endpoint: await peerRequests(),
         operator: b.operator,
         network: b.network,
         senderPubkey: b.pubkey,
@@ -425,13 +440,13 @@ export const CassisProvider = ({ children }: { children: ReactNode }) => {
         void reload()
       }
     },
-    [base, client, svcWallet, reload],
+    [base, peerRequests, svcWallet, reload],
   )
 
   const invoiceForOffer = useCallback<CassisContextProps['invoiceForOffer']>(
     async ({ amountSat, description, peer, copSession }) => {
-      const { payee } = await receiverEndpoints()
-      const invoice = await createInvoice(await payeeDeps(payee), {
+      const { receiver } = await endpoints(true)
+      const invoice = await createInvoice(await payeeDeps(receiver), {
         amountMsat: amountSat * 1000,
         expiresAt: unixNow() + 15 * 60,
         memo: description,
@@ -444,15 +459,15 @@ export const CassisProvider = ({ children }: { children: ReactNode }) => {
       }
       return invoice
     },
-    [receiverEndpoints, payeeDeps],
+    [endpoints, payeeDeps],
   )
 
   const receiveLink = useCallback(
     async (amountSat?: number) => {
-      const { portal } = await receiverEndpoints()
-      return portalLink(portal.id, await portal.homeRelay(), amountSat)
+      const { receiver } = await endpoints(true)
+      return portalLink(receiver.id, await receiver.homeRelay(), amountSat)
     },
-    [receiverEndpoints],
+    [endpoints],
   )
 
   return (
@@ -473,7 +488,7 @@ export const CassisProvider = ({ children }: { children: ReactNode }) => {
   )
 }
 
-/** The payee endpoint's id, which the wallet's invoices name: derived from its secret without binding it. */
+/** The receiver endpoint's id, which the wallet's invoices name: derived from its secret without binding it. */
 const payeeIds = new WeakMap<Uint8Array, string>()
 const payeeId = (cassis: CassisModule, keys: CassisKeys): string => {
   const known = payeeIds.get(keys.iroh)

@@ -425,20 +425,18 @@ pub struct CassisEndpoint {
 
 #[wasm_bindgen]
 impl CassisEndpoint {
-    /// Bind an endpoint. With a 32-byte `secret` it has that stable
-    /// identity, else a fresh one. `accept` lists the ALPNs peers may
-    /// open connections with (see [`hopAlpn`] and [`orderAlpn`]), served
-    /// by [`CassisEndpoint::serve`]; without, the endpoint only dials.
+    /// Bind an endpoint with the stable identity of the 32-byte
+    /// `secret`: the receiver key, or the key for the peer it talks to,
+    /// never an ephemeral one. `accept` lists the ALPNs peers may open
+    /// connections with (see [`hopAlpn`] and [`orderAlpn`]), served by
+    /// [`CassisEndpoint::serve`]; without, the endpoint only dials.
     #[wasm_bindgen(unchecked_return_type = "Promise<CassisEndpoint>")]
-    pub fn bind(secret: Option<Vec<u8>>, accept: Option<Vec<String>>) -> js_sys::Promise {
+    pub fn bind(secret: Vec<u8>, accept: Option<Vec<String>>) -> js_sys::Promise {
         future_to_promise(async move {
-            let mut builder = Endpoint::builder(presets::N0);
-            if let Some(secret) = secret {
-                let secret: [u8; 32] = secret
-                    .try_into()
-                    .map_err(|_| js_error("endpoint secret must be 32 bytes"))?;
-                builder = builder.secret_key(SecretKey::from(secret));
-            }
+            let secret: [u8; 32] = secret
+                .try_into()
+                .map_err(|_| js_error("endpoint secret must be 32 bytes"))?;
+            let mut builder = Endpoint::builder(presets::N0).secret_key(SecretKey::from(secret));
             let accept = accept.unwrap_or_default();
             if !accept.is_empty() {
                 builder = builder.alpns(accept.into_iter().map(String::into_bytes).collect());

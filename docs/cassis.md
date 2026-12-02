@@ -26,22 +26,22 @@ It is the browser counterpart of [caskade](https://github.com/andunieee/caskade)
 
 ## Layout
 
-| Where                             | What                                                                                                                                                    |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `cassis-wasm/`                    | Rust crate on `cassis-core` v0.7.0: the iroh transport (`cassis-hop` both ways, COP streams both ways), invoice parsing and signing, route search/plan. |
-| `vendor/cassis-wasm/`             | Its wasm-bindgen output, built by `scripts/build-cassis-wasm.sh`; `SOURCE` says from what.                                                              |
-| `src/lib/cassis/arkade.ts`        | VHTLCs exactly as `cassis-arkade` v0.7.0 builds them; verify, claim and refund through the SDK.                                                         |
-| `src/lib/cassis/routes.ts`        | `RouteFinder`: the direct route, then routes over the routers announced on nostr, best first by fees and wait.                                          |
-| `src/lib/cassis/payer.ts`         | Pay over a route: PREPARE every hop and PREPARE_PAYEE, journal, fund, EXECUTE the hops, COMMIT, SETTLE; DISCARD when an attempt aborts.                 |
-| `src/lib/cassis/invoice.ts`       | Stateless invoices: the terms ride in the metadata, the preimage is an HMAC of it (caskade's layout).                                                   |
-| `src/lib/cassis/payee.ts`         | Issue invoices, answer PREPARE_PAYEE and COMMIT by verifying and claiming the VHTLC.                                                                    |
-| `src/lib/cassis/settle.ts`        | Learn how locked payments ended; refund expired ones.                                                                                                   |
-| `src/lib/cassis/cop/`             | COP URIs, web address resolution, the client session on `hypereffect/client`.                                                                           |
-| `src/lib/cassis/portal.ts`        | The wallet's payment portal, a COP server.                                                                                                              |
-| `src/lib/cassis/store.ts`         | Payments, order flows (with their last screen), merchants, routing relays.                                                                              |
-| `src/providers/cassis.tsx`        | Wiring: endpoints, settlement loop, retries around failing hops.                                                                                        |
-| `src/screens/Wallet/Cassis/`      | Order screen (`Hyper` draws the hypereffect page), payment sheet.                                                                                       |
-| `src/screens/Settings/Cassis.tsx` | The nostr relays routes are read from.                                                                                                                  |
+| Where                             | What                                                                                                                                                          |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cassis-wasm/`                    | Rust crate on `cassis-core` at `6ceb805`: the iroh transport (`cassis-hop` both ways, COP streams both ways), invoice parsing and signing, route search/plan. |
+| `vendor/cassis-wasm/`             | Its wasm-bindgen output, built by `scripts/build-cassis-wasm.sh`; `SOURCE` says from what.                                                                    |
+| `src/lib/cassis/arkade.ts`        | VHTLCs exactly as `cassis-arkade` v0.7.0 builds them; verify, claim and refund through the SDK.                                                               |
+| `src/lib/cassis/routes.ts`        | `RouteFinder`: the direct route, then routes over the routers announced on nostr, best first by fees and wait.                                                |
+| `src/lib/cassis/payer.ts`         | Pay over a route: PREPARE every hop and PREPARE_PAYEE, journal, fund, EXECUTE the hops, COMMIT, SETTLE; DISCARD when an attempt aborts.                       |
+| `src/lib/cassis/invoice.ts`       | Stateless invoices: the terms ride in the metadata, the preimage is an HMAC of it (caskade's layout).                                                         |
+| `src/lib/cassis/payee.ts`         | Issue invoices, answer PREPARE_PAYEE and COMMIT by verifying and claiming the VHTLC.                                                                          |
+| `src/lib/cassis/settle.ts`        | Learn how locked payments ended; refund expired ones.                                                                                                         |
+| `src/lib/cassis/cop/`             | COP URIs, web address resolution, the client session on `hypereffect/client`.                                                                                 |
+| `src/lib/cassis/portal.ts`        | The wallet's payment portal, a COP server.                                                                                                                    |
+| `src/lib/cassis/store.ts`         | Payments, order flows (with their last screen), merchants, routing relays.                                                                                    |
+| `src/providers/cassis.tsx`        | Wiring: endpoints, settlement loop, retries around failing hops.                                                                                              |
+| `src/screens/Wallet/Cassis/`      | Order screen (`Hyper` draws the hypereffect page), payment sheet.                                                                                             |
+| `src/screens/Settings/Cassis.tsx` | The nostr relays routes are read from.                                                                                                                        |
 
 ## Why a wallet-side wasm crate
 
@@ -55,20 +55,26 @@ against the `cassis-core` types.
 
 Cassis secrets come from a 64-byte seed derived when the wallet unlocks and held in memory until it locks: the
 BIP39 seed of the wallet's mnemonic (passkey wallets derive one), or `HMAC-SHA512("arkade-wallet/cassis-seed",
-privateKey)` for a bare key. From it, as `cassis-core`'s `NodeKeys`:
+privateKey)` for a bare key. From it, as `cassis-core`'s `NodeKeys`, and never an ephemeral key:
 
-- `HMAC-SHA512(seed, "cassis/iroh")[..32]`: the payee endpoint, which signs invoices;
-- `HMAC-SHA512(seed, "cassis/order")[..32]`: the payment portal endpoint, stable so printed links keep working;
+- `HMAC-SHA512(seed, "cassis/receiver")[..32]`: the receiver key. Every invoice of the wallet names it, and `cop://`
+  links serve from it, so printed links keep working;
+- `HMAC-SHA512(seed, "cassis/peer-derived" || peer)[..32]`, `peer` being the other side's 32 key bytes: the key the
+  wallet talks to that peer from. Order flows to a merchant, and payment requests to each router and payee, go out
+  from it; it only dials;
 - `SHA-256("arkade-wallet/cassis-invoice-preimage" || seed)`: the key of every invoice preimage.
 
-A wallet restored from 12 words has the same Cassis identity as in caskade. The VHTLC sender (payer) and
+A wallet restored from the same 12 words has the same Cassis identity as in caskade, creme, praline and fedcash.
+The VHTLC sender (payer) and
 receiver (payee) key is the wallet's own x-only key, so refunds and claims land in its normal balance.
 
 ## Safety and privacy choices
 
-- Order flows and payment requests go out from an **ephemeral** iroh endpoint, a new one per unlock, so merchants
-  and routers cannot link a wallet's payments. The payee and portal endpoints have stable identities and come up
-  once the wallet first asked to be paid over Cassis, in one tab at a time (a Web Lock).
+- Each peer the wallet talks to sees it under its own stable key: a merchant knows a returning customer, and a
+  router the payments it carried, but two peers cannot tell they deal with the same wallet. Whoever the wallet
+  gives an invoice (a merchant refunding, say) learns its receiver key. The endpoints come up once first needed (and
+  on every unlock once the wallet asked to be paid), in one tab at a time (a Web Lock): another tab paying or
+  ordering is told to close it.
 - Every hop and the payee are asked before anything is funded; a PREPARE refused at a hop is retried around that
   router, up to three routes. Once the first HTLC is funded the payment is journaled and never retried under the
   same hash: its HTLCs stay claimable with the preimage, so paying again could pay twice.
