@@ -39,7 +39,7 @@ import { createInvoice, payeeHandler, type PayeeDeps } from '../lib/cassis/payee
 import { RouteFinder, type PayRoute } from '../lib/cassis/routes'
 import { hasUnsettled, settleOnce } from '../lib/cassis/settle'
 import { CopSession } from '../lib/cassis/cop/session'
-import { formatCopUri, newSessionId, uriName, type CopUri } from '../lib/cassis/cop/uri'
+import { formatCopUri, newSessionId, type CopUri } from '../lib/cassis/cop/uri'
 import { Portal, portalLink } from '../lib/cassis/portal'
 import {
   getRelays,
@@ -335,7 +335,7 @@ export const CassisProvider = ({ children }: { children: ReactNode }) => {
       const record: OrderRecord = {
         session: id,
         uri: text,
-        name: known?.name ?? uriName(uri),
+        name: known?.name,
         icon: known?.icon,
         singleUse: known?.singleUse ?? false,
         createdAt: known?.createdAt ?? now,
@@ -358,10 +358,11 @@ export const CassisProvider = ({ children }: { children: ReactNode }) => {
         said = saying
         orders.update(id, (r) => ({ ...r, name: name ?? r.name, icon: icon ?? r.icon, singleUse }))
         if (!singleUse) {
+          const saved = merchants.get(text)
           merchants.put(text, {
-            ...merchants.get(text),
+            ...saved,
             uri: text,
-            name: name ?? uriName(uri),
+            name: name ?? saved?.name,
             icon,
             lastUsedAt: now,
           })

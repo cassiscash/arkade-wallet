@@ -116,7 +116,7 @@ export class CopSession {
 
   /** What to show as the server's name: what it calls itself, else what the URI says. */
   get name(): string | undefined {
-    return this.page.metadata.name ?? this.uri.params.name
+    return this.page.metadata.name
   }
 
   get metadata(): Metadata {

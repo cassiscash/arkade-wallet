@@ -168,7 +168,6 @@ export const translations = {
       sessionNotFound: 'The merchant no longer has this order. The last screen it showed is below.',
       settingsIntro: 'Pay and get paid over Cassis on {network}.',
       unavailable: 'Cassis is not available on this Arkade server.',
-      unverifiedName: 'Name given by the merchant, not verified.',
       wait: 'about {secs}s',
     },
     common: {
@@ -1218,7 +1217,6 @@ export const translations = {
       sessionNotFound: 'El comercio ya no tiene este pedido. Abajo está la última pantalla que mostró.',
       settingsIntro: 'Paga y cobra con Cassis en {network}.',
       unavailable: 'Cassis no está disponible en este servidor Arkade.',
-      unverifiedName: 'Nombre dado por el comercio, sin verificar.',
       wait: 'unos {secs}s',
     },
     common: {
@@ -2280,7 +2278,6 @@ export const translations = {
       sessionNotFound: 'O comerciante não tem mais este pedido. Abaixo está a última tela que ele mostrou.',
       settingsIntro: 'Pague e receba com Cassis em {network}.',
       unavailable: 'Cassis não está disponível neste servidor Arkade.',
-      unverifiedName: 'Nome dado pelo comerciante, não verificado.',
       wait: 'cerca de {secs}s',
     },
     common: {

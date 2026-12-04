@@ -29,7 +29,7 @@ import { extractError } from '../../../lib/error'
 import { prettyAmount, prettyLongText } from '../../../lib/format'
 import { resolveOrder } from '../../../lib/cassis/cop/web'
 import { isCassisInvoice } from '../../../lib/cassis/input'
-import { formatCopUri, uriName, type CopUri } from '../../../lib/cassis/cop/uri'
+import { formatCopUri, type CopUri } from '../../../lib/cassis/cop/uri'
 import { SESSION_NOT_FOUND, type CopSession, type CopState, type InvoiceRequest } from '../../../lib/cassis/cop/session'
 import type { PaymentOffer } from '../../../lib/cassis/payer'
 import { orders, saveSnapshot, singleUseOrderFor } from '../../../lib/cassis/store'
@@ -169,7 +169,7 @@ export default function CassisOrder() {
   const snapshot = record?.snapshot
   const shownTree = tree.length > 0 ? tree : (snapshot ?? [])
   const live = Boolean(session) && state.status === 'open' && tree.length > 0
-  const name = (session?.name ?? record?.name ?? (uri ? uriName(uri) : undefined))?.slice(0, 80)
+  const name = (session?.name ?? record?.name)?.slice(0, 80)
 
   const handleBack = () => {
     if (session && tree.length > 0) saveSnapshot(session.session, tree)
@@ -265,13 +265,6 @@ export default function CassisOrder() {
       <Header text={name ?? t('cassis.orderTitle')} back={handleBack} />
       <Content>
         <Padded>
-          {name && !session?.getState().hasMetadata ? (
-            <div className='mb-3'>
-              <Text color='neutral-500' tiny wrap>
-                {t('cassis.unverifiedName')}
-              </Text>
-            </div>
-          ) : null}
           {uri ? (
             <div className='mb-3'>
               <Text color='neutral-500' tiny wrap>

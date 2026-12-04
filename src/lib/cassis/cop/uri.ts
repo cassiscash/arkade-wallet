@@ -6,8 +6,8 @@
  * The endpoint id is the server's iroh key, 64 hex characters (lowercased),
  * and the only thing iroh authenticates. `_relay` is a relay to reach it
  * through; other query parameters are ignored. The fragment parameters are
- * forwarded as the `hello`'s `params`: `name` is the server's unverified name
- * for itself, until its metadata arrives.
+ * forwarded as the `hello`'s `params`, and never read by the wallet itself:
+ * the server's name only comes from its own metadata.
  */
 
 export interface CopUri {
@@ -105,9 +105,6 @@ export const formatCopUri = ({ endpoint, relay, params }: CopUri): string => {
   if (pairs.length) uri += `#${pairs.join('&')}`
   return uri
 }
-
-/** The display name the URI suggests, until the server sends its metadata. */
-export const uriName = (uri: CopUri): string | undefined => uri.params.name?.trim().slice(0, 80) || undefined
 
 /** A fresh `session`: 128 random bits, as the protocol requires, in base64url. */
 export const newSessionId = (): string => {
