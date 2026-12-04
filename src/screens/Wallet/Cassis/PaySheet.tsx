@@ -17,7 +17,7 @@ import { CassisContext } from '../../../providers/cassis'
 import { useTranslation } from '../../../providers/language'
 import { consoleError } from '../../../lib/logs'
 import { extractError } from '../../../lib/error'
-import { prettyAmount, prettyLongText } from '../../../lib/format'
+import { prettyAmount } from '../../../lib/format'
 import { cn } from '@/lib/utils'
 import { loadCassis } from '../../../lib/cassis/wasm'
 import { networkName } from '../../../lib/cassis/network'
@@ -116,13 +116,9 @@ export default function PaySheet({ open, offer, notPayable, peer, copSession, on
   }
 
   const close = () => state.kind !== 'paying' && onClose()
-  // Who issued and signed the invoice.
-  const receiverKind = (paying: PaymentOffer) =>
-    paying.invoice.preimage_server
-      ? t('cassis.kind_delegated')
-      : paying.invoice.gateway
-        ? t('cassis.kind_gateway')
-        : t('cassis.kind_direct')
+  // Where the payee takes the payment, as the invoice lists them.
+  const receivingNetworks = (paying: PaymentOffer['invoice']) =>
+    [...new Set(paying.networks.map((entry) => networkName(entry.network)))].join(', ')
   const invoice = offer?.invoice
   const option = options[selected]
 
@@ -145,20 +141,28 @@ export default function PaySheet({ open, offer, notPayable, peer, copSession, on
           <Table
             data={[
               [t('cassis.amount'), prettyAmount(offer.sats)],
-              ...(option && option.feeSats > 0
-                ? ([[t('cassis.routingFee'), prettyAmount(option.feeSats)]] as [string, string][])
-                : []),
-              [t('cassis.payee'), prettyLongText(offer.payee)],
-              [t('cassis.kind'), receiverKind(offer)],
+              // Shown shortened by the table, copied in full.
+              [t('cassis.payee'), offer.payee],
               ...(invoice.description ? ([[t('cassis.description'), invoice.description]] as [string, string][]) : []),
               [t('cassis.expires'), new Date(invoice.expires_at * 1000).toLocaleString()],
             ]}
           />
         ) : null}
+        {invoice ? (
+          // Out of the table, which would cut a long list in the middle.
+          <FlexCol gap='0.25rem'>
+            <Text small thin color='neutral-500'>
+              {t('cassis.networks')}
+            </Text>
+            <Text small bold wrap>
+              {receivingNetworks(invoice)}
+            </Text>
+          </FlexCol>
+        ) : null}
         {offer && state.kind === 'ready' ? (
           <FlexCol gap='0.5rem'>
             <Text small bold>
-              {t('cassis.howToPay')}
+              {t('cassis.routesAvailable')}
             </Text>
             {options.map((candidate, i) => (
               <button
