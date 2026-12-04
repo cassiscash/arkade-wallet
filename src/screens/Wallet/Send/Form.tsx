@@ -126,12 +126,12 @@ export const isPlainOnchainTypedRecipient = (value: string): boolean => {
     const decoded = decodeBip21(value)
     return Boolean(
       decoded.address &&
-      isBTCAddress(decoded.address) &&
-      !decoded.arkAddress &&
-      !decoded.invoice &&
-      !decoded.lnUrl &&
-      !decoded.assetId &&
-      !hasBrantaParams(value),
+        isBTCAddress(decoded.address) &&
+        !decoded.arkAddress &&
+        !decoded.invoice &&
+        !decoded.lnUrl &&
+        !decoded.assetId &&
+        !hasBrantaParams(value),
     )
   } catch {
     return false
@@ -703,9 +703,9 @@ export default function SendForm() {
 
   const lnurlAmountUnavailable = Boolean(
     lnUrlResponse &&
-    !lnUrlResponse.sendRanges.some(
-      ({ min, max }) => (sendInfo.satoshis ?? 0) >= min && (sendInfo.satoshis ?? 0) <= max,
-    ),
+      !lnUrlResponse.sendRanges.some(
+        ({ min, max }) => (sendInfo.satoshis ?? 0) >= min && (sendInfo.satoshis ?? 0) <= max,
+      ),
   )
 
   // manage button label and errors
@@ -921,9 +921,9 @@ export default function SendForm() {
   // Until the field's text is parsed, sendInfo still describes the previous recipient.
   const canSaveRecipient = Boolean(
     sendInfo.recipient === recipient &&
-    destination &&
-    isReusableContact(destination) &&
-    !contactForAddress(destination),
+      destination &&
+      isReusableContact(destination) &&
+      !contactForAddress(destination),
   )
   const savingAsContact = canSaveRecipient && sendInfo.saveAsContact?.address === destination
 

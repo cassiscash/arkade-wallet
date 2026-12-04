@@ -67,7 +67,10 @@ export const amountOf = (value: Json | undefined): number | undefined => {
 }
 
 type Status =
-  { kind: 'none' } | { kind: 'error'; error: string } | { kind: 'sent'; sats: number } | { kind: 'paid'; sats: number }
+  | { kind: 'none' }
+  | { kind: 'error'; error: string }
+  | { kind: 'sent'; sats: number }
+  | { kind: 'paid'; sats: number }
 
 interface RememberedSession {
   invoice?: Invoice

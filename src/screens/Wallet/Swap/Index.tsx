@@ -360,10 +360,10 @@ export default function WalletSwap() {
   const amountAtomic = unitsToAtomic(assetAmount, fromAsset.decimals)
   const planMatchesAssetAmount = Boolean(
     plan &&
-    toAsset &&
-    plan.deposit.atomic === amountAtomic &&
-    plan.receive.asset.decimals === (toAsset.assetId === BTC_ASSET_ID || toAsset.external ? 8 : toAsset.decimals) &&
-    new Decimal(plan.deposit.display).eq(amountForQuote(assetAmount, fromAsset) || '0'),
+      toAsset &&
+      plan.deposit.atomic === amountAtomic &&
+      plan.receive.asset.decimals === (toAsset.assetId === BTC_ASSET_ID || toAsset.external ? 8 : toAsset.decimals) &&
+      new Decimal(plan.deposit.display).eq(amountForQuote(assetAmount, fromAsset) || '0'),
   )
   const currentPlan = status === 'success' && planMatchesAssetAmount ? plan : null
   const quoteStale = Boolean(toAsset && Number(assetAmount) > 0 && !currentPlan)
@@ -463,15 +463,15 @@ export default function WalletSwap() {
     Boolean(chosen?.lost || (selectedExpired && selected?.offer) || ((!selected || selectedExpired) && !canContinue))
   const hasSavedSolver = Boolean(
     toAsset &&
-    (toAsset.external ? allMarkets : quoteMarkets).some((market) => {
-      if (
-        toAsset.external &&
-        (typeof market.discovery_pubkey !== 'string' || !(market.transports?.nostr?.relays?.length ?? 0))
-      )
-        return false
-      const route = findMarket([market], fromAsset.assetId, toAsset.assetId)
-      return route?.market && isSolverEnabled(market, route.give, aspInfo.network)
-    }),
+      (toAsset.external ? allMarkets : quoteMarkets).some((market) => {
+        if (
+          toAsset.external &&
+          (typeof market.discovery_pubkey !== 'string' || !(market.transports?.nostr?.relays?.length ?? 0))
+        )
+          return false
+        const route = findMarket([market], fromAsset.assetId, toAsset.assetId)
+        return route?.market && isSolverEnabled(market, route.give, aspInfo.network)
+      }),
   )
   const searchOpenByDefault = Boolean(
     discoveryReady && canViewQuotes && (!hasSavedSolver || (currentPlan && solvable === false)),

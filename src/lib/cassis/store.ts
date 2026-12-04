@@ -199,7 +199,8 @@ export const updateReceived = (
   change: (record: ReceivedPayment) => ReceivedPayment,
 ): ReceivedPayment | undefined =>
   payments.update(hash, (record) => (record.direction === 'received' ? change(record) : record)) as
-    ReceivedPayment | undefined
+    | ReceivedPayment
+    | undefined
 
 /** Sent payments whose coins are locked: neither claimed nor taken back yet. */
 export const lockedPayments = (): SentPayment[] =>
