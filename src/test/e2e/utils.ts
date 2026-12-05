@@ -361,9 +361,10 @@ export async function handleKeyboardInput(page: Page, value: number, decimals = 
 }
 
 export async function navigateToSwaps(page: Page): Promise<void> {
+  // Home has no swap action: swaps start from the Bitcoin account, with BTC preselected.
   await navigateHome(page)
-  await page.getByTestId('home-action-swap').click()
-  await page.waitForSelector(`text=${tr.swap.chooseAssetToSwap}`, { timeout: 2000 })
+  await page.getByText('Bitcoin', { exact: true }).first().click()
+  await page.getByRole('button', { name: tr.wallet.swap }).click()
 }
 
 export const mockSolverCard = {

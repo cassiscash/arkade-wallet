@@ -1,12 +1,12 @@
-import { ReactNode, useContext, useState } from 'react'
+import { ReactNode, useContext } from 'react'
 import ReceiveIcon from '../../icons/Receive'
 import ScanIcon from '../../icons/Scan'
 import SendIcon from '../../icons/Send'
-import SwapIcon from '../../icons/Swap'
-import SwapComingSoonSheet from '../../components/SwapComingSoonSheet'
-import { SwapsContext } from '../../providers/swaps'
+import UsersRoundIcon from '../../icons/UsersRound'
 import { emptyRecvInfo, emptySendInfo, FlowContext } from '../../providers/flow'
 import { NavigationContext, Pages } from '../../providers/navigation'
+import { OptionsContext } from '../../providers/options'
+import { SettingsOptions } from '../../lib/types'
 import { WalletContext } from '../../providers/wallet'
 import { hapticLight } from '../../lib/haptics'
 import { useTranslation } from '../../providers/language'
@@ -24,8 +24,7 @@ export default function HomeQuickActions() {
   const { booting, dataReady } = useContext(WalletContext)
   const homeBusy = Boolean(booting) && !dataReady
   const { setRecvInfo, setSendInfo } = useContext(FlowContext)
-  const { swapAvailable } = useContext(SwapsContext)
-  const [swapSheetOpen, setSwapSheetOpen] = useState(false)
+  const { setOption } = useContext(OptionsContext)
   const { t } = useTranslation()
 
   const actions: HomeAction[] = [
@@ -50,13 +49,13 @@ export default function HomeQuickActions() {
       disabled: homeBusy,
     },
     {
-      icon: <SwapIcon />,
-      label: t('wallet.swap'),
+      icon: <UsersRoundIcon />,
+      label: t('contacts.title'),
       onClick: () => {
-        if (swapAvailable) navigate(Pages.WalletSwap)
-        else setSwapSheetOpen(true)
+        setOption(SettingsOptions.Contacts)
+        navigate(Pages.Settings)
       },
-      testId: 'home-action-swap',
+      testId: 'home-action-contacts',
       disabled: homeBusy,
     },
     {
@@ -84,16 +83,13 @@ export default function HomeQuickActions() {
   })
 
   return (
-    <>
-      <div className='home-quick-actions' role='toolbar' aria-label={t('wallet.walletActions')}>
-        {actions.map((action) => (
-          <button key={action.label} {...actionButtonProps(action)}>
-            <span className='home-quick-action__icon'>{action.icon}</span>
-            <span className='home-quick-action__label'>{action.label}</span>
-          </button>
-        ))}
-      </div>
-      <SwapComingSoonSheet isOpen={swapSheetOpen} onClose={() => setSwapSheetOpen(false)} />
-    </>
+    <div className='home-quick-actions' role='toolbar' aria-label={t('wallet.walletActions')}>
+      {actions.map((action) => (
+        <button key={action.label} {...actionButtonProps(action)}>
+          <span className='home-quick-action__icon'>{action.icon}</span>
+          <span className='home-quick-action__label'>{action.label}</span>
+        </button>
+      ))}
+    </div>
   )
 }

@@ -11,7 +11,8 @@ import {
 } from '../mocks'
 import { ConfigContext } from '../../../providers/config'
 import { WalletContext } from '../../../providers/wallet'
-import { SwapsContext } from '../../../providers/swaps'
+import { OptionsContext } from '../../../providers/options'
+import { SettingsOptions } from '../../../lib/types'
 import { AssetsContext } from '../../../providers/assets'
 import { AspContext } from '../../../providers/asp'
 import { MUTINYNET_USDT_ASSET_ID } from '../../../lib/accountAssets'
@@ -20,20 +21,23 @@ describe('Wallet screen', () => {
   it('renders the wallet screen with the correct elements', async () => {
     const user = userEvent.setup()
     const navigate = vi.fn()
+    const setOption = vi.fn()
 
     render(
       <NavigationContext.Provider value={{ ...mockNavigationContextValue, navigate }}>
-        <SwapsContext.Provider value={{ swapAvailable: true, swaps: [] } as any}>
+        <OptionsContext.Provider value={{ setOption } as any}>
           <Wallet />
-        </SwapsContext.Provider>
+        </OptionsContext.Provider>
       </NavigationContext.Provider>,
     )
     expect(screen.getAllByText('$0.00').length).toBeGreaterThan(0)
     expect(screen.getByText('Send')).toBeInTheDocument()
     expect(screen.getByText('Receive')).toBeInTheDocument()
-    expect(screen.getByTestId('home-action-swap')).toBeEnabled()
-    await user.click(screen.getByTestId('home-action-swap'))
-    expect(navigate).toHaveBeenCalledWith(Pages.WalletSwap)
+    expect(screen.queryByTestId('home-action-swap')).not.toBeInTheDocument()
+    expect(screen.getByTestId('home-action-contacts')).toBeEnabled()
+    await user.click(screen.getByTestId('home-action-contacts'))
+    expect(setOption).toHaveBeenCalledWith(SettingsOptions.Contacts)
+    expect(navigate).toHaveBeenCalledWith(Pages.Settings)
     expect(screen.getByText('Accounts')).toBeInTheDocument()
     expect(screen.getByText('Bitcoin')).toBeInTheDocument()
     expect(screen.getByText('Recent activity')).toBeInTheDocument()
@@ -44,23 +48,6 @@ describe('Wallet screen', () => {
 
     await user.click(screen.getByTestId('top-right-settings'))
     expect(navigate).toHaveBeenCalledWith(Pages.Settings)
-  })
-
-  it('does not use swap history to enter an unavailable swap composer', async () => {
-    const navigate = vi.fn()
-
-    render(
-      <NavigationContext.Provider value={{ ...mockNavigationContextValue, navigate }}>
-        <SwapsContext.Provider value={{ swapAvailable: false, swaps: [{ id: 'pending-swap' }] } as any}>
-          <Wallet />
-        </SwapsContext.Provider>
-      </NavigationContext.Provider>,
-    )
-
-    await userEvent.click(screen.getByTestId('home-action-swap'))
-
-    expect(navigate).not.toHaveBeenCalledWith(Pages.WalletSwap)
-    expect(screen.getByText(/Swaps are coming soon/i)).toBeInTheDocument()
   })
 
   it('shows the verified Mutinynet USDT asset as the USD account', () => {
