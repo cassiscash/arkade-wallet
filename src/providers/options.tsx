@@ -19,7 +19,6 @@ import HashIcon from '../icons/Hash'
 import SolverIcon from '@/icons/Solver'
 import GlobeOutlineIcon from '@/icons/GlobeOutline'
 import BoltOutlineIcon from '@/icons/BoltOutline'
-import UsersRound from '../icons/UsersRound'
 
 export interface Option {
   icon: ReactElement
@@ -28,11 +27,6 @@ export interface Option {
 }
 
 export const options: Option[] = [
-  {
-    icon: <UsersRound />,
-    option: SettingsOptions.Contacts,
-    section: SettingsSections.General,
-  },
   {
     icon: <CoinsIcon />,
     option: SettingsOptions.ArkadeMint,
@@ -255,11 +249,14 @@ export const OptionsProvider = ({ children }: { children: ReactNode }) => {
       optionRef.current = SettingsOptions.Menu
       setOption(SettingsOptions.Menu)
     }
+    // Contacts is opened from home (or the desktop nav), never the menu: back from it goes home.
+    subNavHandler.leavesToHome = () => optionRef.current === SettingsOptions.Contacts
     return () => {
       subNavHandler.canGoBack = () => false
       subNavHandler.goBack = () => {}
       subNavHandler.getDepth = () => 0
       subNavHandler.reset = () => {}
+      subNavHandler.leavesToHome = () => false
     }
   }, [internalGoBack])
 

@@ -100,6 +100,8 @@ export const subNavHandler = {
   goBack: (_fromButton: boolean) => {},
   getDepth: () => 0,
   reset: () => {},
+  /** Going back from the current option leaves Settings for home. */
+  leavesToHome: () => false as boolean,
 }
 
 export const pageComponent = (page: Pages): JSX.Element => {
@@ -223,7 +225,22 @@ export const NavigationProvider = ({ children }: { children: ReactNode }) => {
 
     // delegate to sub-navigation (e.g., Settings options) if it can handle this
     if ([Pages.Settings].includes(screenRef.current) && subNavHandler.canGoBack()) {
-      subNavHandler.goBack(fromButton)
+      if (!subNavHandler.leavesToHome()) {
+        subNavHandler.goBack(fromButton)
+        return
+      }
+      // This popstate took one entry: drop the rest of Settings' and the pages' below it.
+      const entriesToRemove = backStack.current.length + subNavHandler.getDepth() - 1
+      backStack.current = []
+      subNavHandler.reset()
+      if (entriesToRemove > 0) {
+        skipNextPopstate.current = true
+        history.go(-entriesToRemove)
+      }
+      previousPage.current = screenRef.current
+      setDirection(fromButton ? 'back' : 'none')
+      screenRef.current = Pages.Wallet
+      setScreen(Pages.Wallet)
       return
     }
 

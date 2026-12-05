@@ -3,6 +3,7 @@ import {
   expect,
   createWallet,
   resetAndRestoreWallet,
+  navigateHome,
   navigateToSettings,
   mockSolverCard,
   mockContact,
@@ -128,8 +129,8 @@ test('should save contacts to nostr', async ({ page }) => {
   await page.getByTestId('toggle-backup').click()
 
   // navigate to contacts
-  await page.getByLabel(tr.common.back).click()
-  await page.getByRole('main').getByRole('button', { name: 'Contacts' }).click()
+  await navigateHome(page)
+  await page.getByTestId('home-action-contacts').click()
 
   // add a contact
   await page.getByRole('button', { name: tr.contacts.addNew }).click()
@@ -151,8 +152,8 @@ test('should save contacts to nostr', async ({ page }) => {
   await resetAndRestoreWallet(page)
 
   // verify contact is restored
-  await navigateToSettings(page)
-  await page.getByRole('main').getByRole('button', { name: 'Contacts' }).click()
+  await navigateHome(page)
+  await page.getByTestId('home-action-contacts').click()
   await expect(page.getByText(tr.contacts.countOne)).toBeVisible()
   await expect(page.getByText(mockContact.name)).toBeVisible()
 })
