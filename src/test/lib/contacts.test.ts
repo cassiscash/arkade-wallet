@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { orders, payments, type OrderRecord } from '../../lib/cassis/store'
+import { merchants, orders, payments, type OrderRecord } from '../../lib/cassis/store'
 import {
   contactAddressForActivity,
   contactDisplayName,
@@ -184,19 +184,24 @@ describe('contacts', () => {
       expect(readContacts()).toEqual([{ address: shop, name: 'Shop', sendCount: 0, lastSentAt: 0 }])
     })
 
-    it('suggests paid merchants that start new flows, with their name and icon', () => {
+    it('suggests merchants that start new flows, with their name and icon', () => {
       orders.put('s1', order({}))
       orders.put('s2', order({ session: 's2', lastOpenedAt: 20, paid: ['h2', 'h3'], icon: undefined }))
       orders.put('s3', order({ session: 's3', uri: `cop://${'cd'.repeat(32)}`, singleUse: true }))
-      orders.put('s4', order({ session: 's4', uri: `cop://${'ef'.repeat(32)}`, paid: [] }))
+      // Unpaid: suggested once its metadata said it starts new flows, never before.
+      orders.put('s4', order({ session: 's4', uri: `cop://${'ef'.repeat(32)}`, paid: [], lastOpenedAt: 5 }))
+      orders.put('s6', order({ session: 's6', uri: `cop://${'34'.repeat(32)}`, paid: [] }))
+      merchants.put(`cop://${'ef'.repeat(32)}`, { uri: `cop://${'ef'.repeat(32)}`, lastUsedAt: 5 })
       orders.put('s5', order({ session: 's5', uri: `cop://${'12'.repeat(32)}`, icon: 'http://plain.example/i.png' }))
 
       expect(contactSuggestions()).toEqual([
         { address: shop, name: 'Luigi', icon, sendCount: 3, lastSentAt: 20_000 },
         { address: `cop://${'12'.repeat(32)}`, name: 'Luigi', icon: undefined, sendCount: 1, lastSentAt: 10_000 },
+        { address: `cop://${'ef'.repeat(32)}`, name: 'Luigi', icon, sendCount: 0, lastSentAt: 5_000 },
       ])
 
       expect(dismissSuggestion(`cop://${'12'.repeat(32)}`)).toBe(true)
+      expect(dismissSuggestion(`cop://${'ef'.repeat(32)}`)).toBe(true)
       expect(contactSuggestions().map(({ address }) => address)).toEqual([shop])
 
       // Saving it brings its icon and payments along, and ends the suggestion.

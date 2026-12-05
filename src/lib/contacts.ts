@@ -3,7 +3,7 @@ import { isValidLnUrl } from '@arkade-os/lnurl-client'
 import { isBTCAddress } from './address'
 import { decodeBip21 } from './bip21'
 import { formatCopUri, isCopUri, parseCopUri } from './cassis/cop/uri'
-import { orderOfTransaction, orders } from './cassis/store'
+import { merchants, orderOfTransaction, orders } from './cassis/store'
 import { consoleError } from './logs'
 import { getStorageItem, setStorageItemSafely } from './storage'
 import type { SendInfo } from '../providers/flow'
@@ -265,21 +265,27 @@ const readDismissed = (): string[] => {
 }
 
 /**
- * Merchants paid in a Cassis order whose `cop://` URI starts new flows (not
- * `single_use`), not saved nor dismissed yet: offered as contacts with the
- * name and icon their metadata gave, newest first.
+ * Merchants of the Cassis orders opened, paid or not, whose `cop://` URI starts
+ * new flows (not `single_use`), not saved nor dismissed yet: offered as contacts
+ * with the name and icon their metadata gave, newest first.
  */
 export function contactSuggestions(): ContactSuggestion[] {
   const saved = new Set(readList(CONTACTS_KEY).map((contact) => contact.address))
   const dismissed = new Set(readDismissed())
   const byUri = new Map<string, ContactSuggestion>()
-  const paidOrders = orders
+  // An order is `singleUse: false` until its metadata says otherwise: only a merchant
+  // record (kept once metadata said it starts new flows) or a payment vouches for it.
+  const reusableOrders = orders
     .list()
     .filter(
-      (order) => !order.singleUse && Array.isArray(order.paid) && order.paid.length && typeof order.uri === 'string',
+      (order) =>
+        !order.singleUse &&
+        Array.isArray(order.paid) &&
+        typeof order.uri === 'string' &&
+        (order.paid.length > 0 || merchants.get(order.uri) !== undefined),
     )
     .sort((a, b) => a.lastOpenedAt - b.lastOpenedAt)
-  for (const order of paidOrders) {
+  for (const order of reusableOrders) {
     const address = normalizeContactAddress(order.uri)
     if (saved.has(address) || dismissed.has(address) || !isReusableContact(address)) continue
     const known = byUri.get(address)

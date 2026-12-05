@@ -266,7 +266,7 @@ export const translations = {
       sentTimes: '{count} sends recorded locally',
       sentTimesOne: '1 send recorded locally',
       suggested: 'Suggested from your orders',
-      suggestedHint: 'A Cassis merchant you paid',
+      suggestedHint: 'A Cassis merchant you visited',
       title: 'Contacts',
     },
     contracts: {
@@ -1312,7 +1312,7 @@ export const translations = {
       sentTimes: '{count} envíos registrados localmente',
       sentTimesOne: '1 envío registrado localmente',
       suggested: 'Sugeridos de tus pedidos',
-      suggestedHint: 'Un comercio Cassis al que pagaste',
+      suggestedHint: 'Un comercio Cassis que visitaste',
       title: 'Contactos',
     },
     contracts: {
@@ -2369,7 +2369,7 @@ export const translations = {
       sentTimes: '{count} envios registados localmente',
       sentTimesOne: '1 envio registado localmente',
       suggested: 'Sugeridos das suas encomendas',
-      suggestedHint: 'Um comerciante Cassis a quem pagou',
+      suggestedHint: 'Um comerciante Cassis que visitou',
       title: 'Contactos',
     },
     contracts: {
